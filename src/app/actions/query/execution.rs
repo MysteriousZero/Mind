@@ -5,11 +5,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use super::record_and_refresh;
+use super::{HistoryRecord, record_and_refresh};
 use crate::app::actions::database::sync_execution_actions;
 use crate::app::actions::query_feedback::{
-    batch_statements_with_offsets, display_batch_result, display_explain_plan,
-    display_single_result, format_duration_ms, report_execution_error,
+    ExecutionFeedbackContext, batch_statements_with_offsets, display_batch_result,
+    display_explain_plan, display_single_result, format_duration_ms, report_execution_error,
     statement_at_cursor_with_offset,
 };
 use crate::app::actions::query_params::{ParamCache, resolve_batch_params, resolve_single_params};
@@ -187,11 +187,13 @@ pub(super) fn install_execution_actions(
                                     &history_done,
                                     &connection_key_done,
                                     &panel_done,
-                                    &tab_title,
-                                    &executed_sql,
-                                    "ok",
-                                    &summary,
-                                    elapsed_ms,
+                                    HistoryRecord {
+                                        tab_title: &tab_title,
+                                        sql: &executed_sql,
+                                        status: "ok",
+                                        summary: &summary,
+                                        duration_ms: elapsed_ms,
+                                    },
                                 );
 
                                 apply_schema_refresh(
@@ -210,19 +212,23 @@ pub(super) fn install_execution_actions(
                                     &history_done,
                                     &connection_key_done,
                                     &panel_done,
-                                    &tab_title,
-                                    &executed_sql,
-                                    "cancelled",
-                                    "Cancelled",
-                                    wall_ms,
+                                    HistoryRecord {
+                                        tab_title: &tab_title,
+                                        sql: &executed_sql,
+                                        status: "cancelled",
+                                        summary: "Cancelled",
+                                        duration_ms: wall_ms,
+                                    },
                                 );
                             }
                             Err(error) => {
                                 report_execution_error(
-                                    &editor_done,
-                                    &buffer_done,
-                                    &panel_done,
-                                    &status_done,
+                                    ExecutionFeedbackContext {
+                                        editor: &editor_done,
+                                        buffer: &buffer_done,
+                                        panel: &panel_done,
+                                        status: &status_done,
+                                    },
                                     stmt_start_byte,
                                     None,
                                     &error,
@@ -232,11 +238,13 @@ pub(super) fn install_execution_actions(
                                     &history_done,
                                     &connection_key_done,
                                     &panel_done,
-                                    &tab_title,
-                                    &executed_sql,
-                                    "error",
-                                    "Error",
-                                    wall_ms,
+                                    HistoryRecord {
+                                        tab_title: &tab_title,
+                                        sql: &executed_sql,
+                                        status: "error",
+                                        summary: "Error",
+                                        duration_ms: wall_ms,
+                                    },
                                 );
                             }
                         }
@@ -366,11 +374,13 @@ pub(super) fn install_execution_actions(
                                 &history_done,
                                 &connection_key_done,
                                 &panel_done,
-                                &tab_title,
-                                &executed_sql,
-                                "ok",
-                                &history_summary,
-                                outcome.duration_ms,
+                                HistoryRecord {
+                                    tab_title: &tab_title,
+                                    sql: &executed_sql,
+                                    status: "ok",
+                                    summary: &history_summary,
+                                    duration_ms: outcome.duration_ms,
+                                },
                             );
 
                             apply_schema_refresh(
@@ -391,11 +401,13 @@ pub(super) fn install_execution_actions(
                                 &history_done,
                                 &connection_key_done,
                                 &panel_done,
-                                &tab_title,
-                                &executed_sql,
-                                "cancelled",
-                                "Cancelled",
-                                wall_ms,
+                                HistoryRecord {
+                                    tab_title: &tab_title,
+                                    sql: &executed_sql,
+                                    status: "cancelled",
+                                    summary: "Cancelled",
+                                    duration_ms: wall_ms,
+                                },
                             );
                         }
                         Err((stmt_idx, error)) => {
@@ -404,10 +416,12 @@ pub(super) fn install_execution_actions(
                                 .copied()
                                 .unwrap_or(0);
                             report_execution_error(
-                                &editor_done,
-                                &buffer_done,
-                                &panel_done,
-                                &status_done,
+                                ExecutionFeedbackContext {
+                                    editor: &editor_done,
+                                    buffer: &buffer_done,
+                                    panel: &panel_done,
+                                    status: &status_done,
+                                },
                                 stmt_offset,
                                 Some((stmt_idx, total_count)),
                                 &error,
@@ -417,11 +431,13 @@ pub(super) fn install_execution_actions(
                                 &history_done,
                                 &connection_key_done,
                                 &panel_done,
-                                &tab_title,
-                                &executed_sql,
-                                "error",
-                                "Error",
-                                wall_ms,
+                                HistoryRecord {
+                                    tab_title: &tab_title,
+                                    sql: &executed_sql,
+                                    status: "error",
+                                    summary: "Error",
+                                    duration_ms: wall_ms,
+                                },
                             );
                         }
                     }
@@ -550,10 +566,12 @@ pub(super) fn install_execution_actions(
                                 }
                                 Err(error) => {
                                     report_execution_error(
-                                        &editor_done,
-                                        &buffer_done,
-                                        &panel_done,
-                                        &status_done,
+                                        ExecutionFeedbackContext {
+                                            editor: &editor_done,
+                                            buffer: &buffer_done,
+                                            panel: &panel_done,
+                                            status: &status_done,
+                                        },
                                         stmt_start_byte,
                                         None,
                                         &error,

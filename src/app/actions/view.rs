@@ -6,12 +6,8 @@ use std::rc::Rc;
 use crate::app::preferences::{
     DEFAULT_ZOOM_PERCENT, MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT, ZOOM_STEP_PERCENT,
 };
-use crate::app::state::AppState;
 use crate::ui::components::icon;
 use crate::ui::components::view_menu::ViewMenuPanel;
-use crate::ui::panels::editor::EditorPanel;
-use crate::ui::panels::results::ResultsPanel;
-use crate::ui::panels::schema_browser::SchemaBrowserPanel;
 use crate::ui::theme::ThemeMode;
 
 fn sync_theme_button(theme_button: &Button, is_dark: bool) {
@@ -94,18 +90,16 @@ fn install_panel_toggle(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn install(
-    window: &ApplicationWindow,
-    state: &AppState,
-    editor_panel: &EditorPanel,
-    results_panel: &ResultsPanel,
-    schema_panel: &SchemaBrowserPanel,
-    schema_button: &Button,
-    results_button: &Button,
-    theme_button: &Button,
-    view_menu: Option<&ViewMenuPanel>,
-) {
+pub fn install(ctx: &super::InstallActionsContext<'_>) {
+    let window = ctx.window;
+    let state = ctx.state;
+    let editor_panel = ctx.editor_panel;
+    let results_panel = ctx.results_panel;
+    let schema_panel = ctx.schema_panel;
+    let schema_button = ctx.schema_button;
+    let results_button = ctx.results_button;
+    let theme_button = ctx.theme_button;
+    let view_menu = ctx.view_menu;
     let zoom_css = CssProvider::new();
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(

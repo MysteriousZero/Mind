@@ -432,12 +432,10 @@ pub fn format_sql(dialect: SqlDialect, input: &str) -> String {
                 } else {
                     if matches!(prev, Some(TokenKind::TypeCast)) {
                         // Attach casted type name directly after `::`.
-                    } else if !out.is_empty()
-                        && !out.ends_with([' ', '\n', '(', '.', '[', '-', '+'])
-                    {
-                        out.push(' ');
-                    } else if matches!(prev, Some(TokenKind::Operator(op)) if op != "-" && op != "+")
-                        && !out.ends_with([' ', '\n'])
+                    } else if (!out.is_empty()
+                        && !out.ends_with([' ', '\n', '(', '.', '[', '-', '+']))
+                        || (matches!(prev, Some(TokenKind::Operator(op)) if op != "-" && op != "+")
+                            && !out.ends_with([' ', '\n']))
                     {
                         out.push(' ');
                     }

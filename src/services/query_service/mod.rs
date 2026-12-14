@@ -108,7 +108,7 @@ fn register_callback(session_id: u64, callback: Box<dyn FnOnce(WorkerResponse)>)
     request_id
 }
 
-pub(self) fn deliver_response(
+fn deliver_response(
     session_id: u64,
     request_id: u64,
     response: WorkerResponse,

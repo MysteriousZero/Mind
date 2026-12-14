@@ -13,6 +13,14 @@ use gtk::{
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+type LastResultCell = Rc<RefCell<Option<(Option<String>, QueryResult)>>>;
+type SortCallback = Rc<RefCell<Option<Rc<dyn Fn(&str, SortDirection)>>>>;
+type StrCallback = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
+type VoidCallback = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+type EditCellCallback = Rc<RefCell<Option<Rc<dyn Fn(u32, RowLocator, String, CellValue)>>>>;
+type DeleteRowCallback = Rc<RefCell<Option<Rc<dyn Fn(u32, RowLocator)>>>>;
+type ExportCallback = Rc<RefCell<Option<Rc<dyn Fn(ExportFormat)>>>>;
+
 #[derive(Clone)]
 pub struct ResultsPanel {
     pub root: GtkBox,
@@ -25,7 +33,7 @@ pub struct ResultsPanel {
     pub prev_button: Button,
     pub next_button: Button,
     export_box: GtkBox,
-    last_result: Rc<RefCell<Option<(Option<String>, QueryResult)>>>,
+    last_result: LastResultCell,
     browse_bar: GtkBox,
     browse_separator: Separator,
     insert_row_button: Button,
@@ -34,16 +42,16 @@ pub struct ResultsPanel {
     filter_entry: Entry,
     suppress_search_signal: Rc<Cell<bool>>,
     history_tabs: ResultsHistoryTabs,
-    on_sort: Rc<RefCell<Option<Rc<dyn Fn(&str, SortDirection)>>>>,
-    on_search: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
-    on_filter: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
-    on_reset_browse: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    on_sort: SortCallback,
+    on_search: StrCallback,
+    on_filter: StrCallback,
+    on_reset_browse: VoidCallback,
     active_grid: Rc<RefCell<Option<ResultsGridHandle>>>,
-    on_edit_cell: Rc<RefCell<Option<Rc<dyn Fn(u32, RowLocator, String, CellValue)>>>>,
-    on_insert_row: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
-    on_delete_row: Rc<RefCell<Option<Rc<dyn Fn(u32, RowLocator)>>>>,
-    on_export: Rc<RefCell<Option<Rc<dyn Fn(ExportFormat)>>>>,
-    on_edit_notice: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+    on_edit_cell: EditCellCallback,
+    on_insert_row: VoidCallback,
+    on_delete_row: DeleteRowCallback,
+    on_export: ExportCallback,
+    on_edit_notice: StrCallback,
 }
 
 impl ResultsPanel {
@@ -482,20 +490,17 @@ pub fn build() -> ResultsPanel {
     root.append(&stack);
 
     let suppress_search_signal = Rc::new(Cell::new(false));
-    let last_result: Rc<RefCell<Option<(Option<String>, QueryResult)>>> =
-        Rc::new(RefCell::new(None));
-    let on_sort: Rc<RefCell<Option<Rc<dyn Fn(&str, SortDirection)>>>> = Rc::new(RefCell::new(None));
-    let on_search: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>> = Rc::new(RefCell::new(None));
-    let on_filter: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>> = Rc::new(RefCell::new(None));
-    let on_reset_browse: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+    let last_result: LastResultCell = Rc::new(RefCell::new(None));
+    let on_sort: SortCallback = Rc::new(RefCell::new(None));
+    let on_search: StrCallback = Rc::new(RefCell::new(None));
+    let on_filter: StrCallback = Rc::new(RefCell::new(None));
+    let on_reset_browse: VoidCallback = Rc::new(RefCell::new(None));
     let active_grid: Rc<RefCell<Option<ResultsGridHandle>>> = Rc::new(RefCell::new(None));
-    let on_edit_cell: Rc<RefCell<Option<Rc<dyn Fn(u32, RowLocator, String, CellValue)>>>> =
-        Rc::new(RefCell::new(None));
-    let on_insert_row: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
-    let on_delete_row: Rc<RefCell<Option<Rc<dyn Fn(u32, RowLocator)>>>> =
-        Rc::new(RefCell::new(None));
-    let on_export: Rc<RefCell<Option<Rc<dyn Fn(ExportFormat)>>>> = Rc::new(RefCell::new(None));
-    let on_edit_notice: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>> = Rc::new(RefCell::new(None));
+    let on_edit_cell: EditCellCallback = Rc::new(RefCell::new(None));
+    let on_insert_row: VoidCallback = Rc::new(RefCell::new(None));
+    let on_delete_row: DeleteRowCallback = Rc::new(RefCell::new(None));
+    let on_export: ExportCallback = Rc::new(RefCell::new(None));
+    let on_edit_notice: StrCallback = Rc::new(RefCell::new(None));
 
     for (btn, fmt) in [
         (&export_csv_btn, ExportFormat::Csv),

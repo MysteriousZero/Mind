@@ -268,13 +268,11 @@ fn scan_sql_statements(dialect: SqlDialect, sql: &str, cursor: Option<usize>) ->
             RawLexemeKind::Word => {
                 tracker.on_word(&sql[lexeme.start..lexeme.end]);
             }
-            RawLexemeKind::Semicolon => {
-                if !tracker.in_body() {
-                    terminators.push(lexeme.start);
-                    push_span(&mut spans, raw_start, lexeme.start, lexeme.end);
-                    raw_start = lexeme.end;
-                    tracker.reset();
-                }
+            RawLexemeKind::Semicolon if !tracker.in_body() => {
+                terminators.push(lexeme.start);
+                push_span(&mut spans, raw_start, lexeme.start, lexeme.end);
+                raw_start = lexeme.end;
+                tracker.reset();
             }
             _ => {}
         }

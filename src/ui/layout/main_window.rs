@@ -48,21 +48,21 @@ pub fn build(application: &Application) {
     let workspace = crate::ui::layout::workspace::build();
 
     // Install all window action handlers outside main_window.rs.
-    crate::app::actions::install_all(
-        &window,
-        &state,
-        &workspace.tx_controls,
-        &workspace.connection_label,
-        &workspace.connection_button,
-        &workspace.status,
-        &workspace.editor_panel,
-        &workspace.results_panel,
-        &workspace.schema_panel,
-        &schema_button,
-        &results_button,
-        &theme_button,
-        header_widgets.view_menu.as_ref(),
-    );
+    crate::app::actions::install_all(crate::app::actions::InstallActionsContext {
+        window: &window,
+        state: &state,
+        tx_controls: &workspace.tx_controls,
+        connection_label: &workspace.connection_label,
+        connection_button: &workspace.connection_button,
+        status: &workspace.status,
+        editor_panel: &workspace.editor_panel,
+        results_panel: &workspace.results_panel,
+        schema_panel: &workspace.schema_panel,
+        schema_button: &schema_button,
+        results_button: &results_button,
+        theme_button: &theme_button,
+        view_menu: header_widgets.view_menu.as_ref(),
+    });
 
     window.set_child(Some(&workspace.root));
     window.present();

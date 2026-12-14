@@ -12,6 +12,9 @@ use gtk::{
 use std::cell::RefCell;
 use std::rc::Rc;
 
+type PrefsUpdateFn = Rc<dyn Fn(Box<dyn FnOnce(&mut AppPreferences)>)>;
+type ShortcutRowUpdaters = Rc<RefCell<Vec<(ShortcutSpec, GtkBox, Button, Button)>>>;
+
 pub struct ShortcutsSettingsSection {
     pub root: GtkBox,
     sync_fn: Rc<dyn Fn(&AppPreferences)>,
@@ -22,10 +25,7 @@ impl ShortcutsSettingsSection {
         (self.sync_fn)(prefs);
     }
 
-    pub fn build(
-        prefs_state: Rc<RefCell<AppPreferences>>,
-        on_update: Rc<dyn Fn(Box<dyn FnOnce(&mut AppPreferences)>)>,
-    ) -> Self {
+    pub fn build(prefs_state: Rc<RefCell<AppPreferences>>, on_update: PrefsUpdateFn) -> Self {
         let root = GtkBox::new(Orientation::Vertical, 12);
 
         let search = SearchEntry::new();
@@ -39,8 +39,7 @@ impl ShortcutsSettingsSection {
         feedback_label.set_visible(false);
         root.append(&feedback_label);
 
-        let row_updaters: Rc<RefCell<Vec<(ShortcutSpec, GtkBox, Button, Button)>>> =
-            Rc::new(RefCell::new(Vec::new()));
+        let row_updaters: ShortcutRowUpdaters = Rc::new(RefCell::new(Vec::new()));
 
         for category in ShortcutCategory::ALL {
             let card = GtkBox::new(Orientation::Vertical, 10);
@@ -228,7 +227,7 @@ fn show_capture_dialog(
     parent: Option<&Window>,
     spec: ShortcutSpec,
     prefs_state: &Rc<RefCell<AppPreferences>>,
-    on_update: &Rc<dyn Fn(Box<dyn FnOnce(&mut AppPreferences)>)>,
+    on_update: &PrefsUpdateFn,
     parent_feedback: &Label,
     key_btn: &Button,
     clear_btn: &Button,

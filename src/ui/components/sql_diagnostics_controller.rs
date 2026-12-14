@@ -268,6 +268,39 @@ fn is_suppressed_pending_table_error(message: &str, pending_objects: &HashSet<St
     false
 }
 
+fn apply_diagnostics_to_buffer(buffer: &Buffer, sql: &str, diagnostics: &[SqlDiagnostic]) {
+    let start = buffer.start_iter();
+    let end = buffer.end_iter();
+    buffer.remove_tag_by_name("sql-diagnostic-error", &start, &end);
+
+    for diag in diagnostics {
+        let start_iter = buffer.iter_at_offset(char_offset_at_byte(sql, diag.start_byte));
+        let end_iter = buffer.iter_at_offset(char_offset_at_byte(sql, diag.end_byte));
+        buffer.apply_tag_by_name("sql-diagnostic-error", &start_iter, &end_iter);
+    }
+}
+
+fn emit_cursor_diagnostic(
+    buffer: &Buffer,
+    diagnostics: &[SqlDiagnostic],
+    callback_ref: &CursorDiagnosticCallback,
+) {
+    let Some(callback) = callback_ref.borrow().as_ref().cloned() else {
+        return;
+    };
+    if diagnostics.is_empty() {
+        callback(None);
+        return;
+    }
+    let full_sql = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+    let byte_pos = byte_offset_at_char(&full_sql, buffer.cursor_position());
+    let active_diag = diagnostics
+        .iter()
+        .find(|d| byte_pos >= d.start_byte && byte_pos <= d.end_byte)
+        .cloned();
+    callback(active_diag);
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_suppressed_pending_table_error;
@@ -301,37 +334,4 @@ mod tests {
             &pending
         ));
     }
-}
-
-fn apply_diagnostics_to_buffer(buffer: &Buffer, sql: &str, diagnostics: &[SqlDiagnostic]) {
-    let start = buffer.start_iter();
-    let end = buffer.end_iter();
-    buffer.remove_tag_by_name("sql-diagnostic-error", &start, &end);
-
-    for diag in diagnostics {
-        let start_iter = buffer.iter_at_offset(char_offset_at_byte(sql, diag.start_byte));
-        let end_iter = buffer.iter_at_offset(char_offset_at_byte(sql, diag.end_byte));
-        buffer.apply_tag_by_name("sql-diagnostic-error", &start_iter, &end_iter);
-    }
-}
-
-fn emit_cursor_diagnostic(
-    buffer: &Buffer,
-    diagnostics: &[SqlDiagnostic],
-    callback_ref: &CursorDiagnosticCallback,
-) {
-    let Some(callback) = callback_ref.borrow().as_ref().cloned() else {
-        return;
-    };
-    if diagnostics.is_empty() {
-        callback(None);
-        return;
-    }
-    let full_sql = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
-    let byte_pos = byte_offset_at_char(&full_sql, buffer.cursor_position());
-    let active_diag = diagnostics
-        .iter()
-        .find(|d| byte_pos >= d.start_byte && byte_pos <= d.end_byte)
-        .cloned();
-    callback(active_diag);
 }

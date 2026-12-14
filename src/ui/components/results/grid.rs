@@ -70,11 +70,13 @@ impl ResultsGridHandle {
     }
 }
 
+pub type SortCallback = Rc<dyn Fn(&str, SortDirection)>;
+
 pub fn build(
     result: &QueryResult,
     table_name: Option<&str>,
     active_sort: Option<(&str, SortDirection)>,
-    on_sort: Option<Rc<dyn Fn(&str, SortDirection)>>,
+    on_sort: Option<SortCallback>,
     edit_config: GridEditConfig,
 ) -> ResultsGridHandle {
     let container = GtkBox::new(Orientation::Vertical, 0);

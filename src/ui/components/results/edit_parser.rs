@@ -85,7 +85,9 @@ pub fn parse_edited_cell_value(
     }
 }
 
-pub fn notify_edit_error(callback: &Option<Rc<dyn Fn(&str)>>, message: &str) {
+pub type EditErrorCallback = Rc<dyn Fn(&str)>;
+
+pub fn notify_edit_error(callback: &Option<EditErrorCallback>, message: &str) {
     if let Some(cb) = callback.as_ref() {
         cb(message);
     }

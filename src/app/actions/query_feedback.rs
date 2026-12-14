@@ -139,16 +139,24 @@ pub fn display_batch_result(outcome: &BatchQueryOutcome, panel: &ResultsPanel, s
     }
 }
 
+pub struct ExecutionFeedbackContext<'a> {
+    pub editor: &'a EditorPanel,
+    pub buffer: &'a Buffer,
+    pub panel: &'a ResultsPanel,
+    pub status: &'a Label,
+}
+
 pub fn report_execution_error(
-    editor: &EditorPanel,
-    buffer: &Buffer,
-    panel: &ResultsPanel,
-    status: &Label,
+    ctx: ExecutionFeedbackContext<'_>,
     statement_offset: usize,
     batch_context: Option<(usize, usize)>,
     error: &DbError,
     duration_ms: u64,
 ) {
+    let editor = ctx.editor;
+    let buffer = ctx.buffer;
+    let panel = ctx.panel;
+    let status = ctx.status;
     let full_sql = buffer
         .text(&buffer.start_iter(), &buffer.end_iter(), false)
         .to_string();

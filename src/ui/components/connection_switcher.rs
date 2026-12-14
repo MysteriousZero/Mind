@@ -38,11 +38,15 @@ pub struct ConnectionSwitcher {
     close_button: Button,
     cached_profiles: Rc<RefCell<Vec<ConnectionProfile>>>,
     cached_active_key: Rc<RefCell<Option<String>>>,
-    on_select: Rc<RefCell<Option<Rc<dyn Fn(&ConnectionProfile)>>>>,
-    on_edit: Rc<RefCell<Option<Rc<dyn Fn(&ConnectionProfile)>>>>,
-    on_toggle_pin: Rc<RefCell<Option<Rc<dyn Fn(&str, bool)>>>>,
-    on_remove: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+    on_select: ProfileCallback,
+    on_edit: ProfileCallback,
+    on_toggle_pin: PinCallback,
+    on_remove: KeyCallback,
 }
+
+type ProfileCallback = Rc<RefCell<Option<Rc<dyn Fn(&ConnectionProfile)>>>>;
+type PinCallback = Rc<RefCell<Option<Rc<dyn Fn(&str, bool)>>>>;
+type KeyCallback = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
 
 impl ConnectionSwitcher {
     pub fn build_and_attach(button: &MenuButton) -> Self {

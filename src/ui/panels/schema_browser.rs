@@ -6,13 +6,15 @@ use std::rc::Rc;
 use crate::db::schema::SchemaSnapshot;
 use crate::ui::panels::schema_tree::SchemaNodeKind;
 
+type BrowseTableCallback = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
+
 #[derive(Clone)]
 pub struct SchemaBrowserPanel {
     pub root: GtkBox,
     content: GtkBox,
     active_tree: Rc<RefCell<Option<(gtk::TreeListModel, gtk::SingleSelection, gtk::ListView)>>>,
     latest_schema: Rc<RefCell<Option<SchemaSnapshot>>>,
-    on_browse_table: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+    on_browse_table: BrowseTableCallback,
 }
 
 impl SchemaBrowserPanel {

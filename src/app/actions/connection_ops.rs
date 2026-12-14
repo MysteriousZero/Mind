@@ -19,6 +19,9 @@ use std::rc::Rc;
 
 const MAX_LISTED_CONNECTIONS: usize = 20;
 
+type ConnectionsChangedCallback =
+    Rc<RefCell<Option<Rc<dyn Fn(&[ConnectionProfile], Option<&str>)>>>>;
+
 #[derive(Clone)]
 pub struct ConnectionUiContext {
     pub window: ApplicationWindow,
@@ -29,29 +32,20 @@ pub struct ConnectionUiContext {
     pub editor_panel: EditorPanel,
     pub results_panel: ResultsPanel,
     pub schema_panel: SchemaBrowserPanel,
-    on_connections_changed: Rc<RefCell<Option<Rc<dyn Fn(&[ConnectionProfile], Option<&str>)>>>>,
+    on_connections_changed: ConnectionsChangedCallback,
 }
 
 impl ConnectionUiContext {
-    pub fn new(
-        window: ApplicationWindow,
-        state: AppState,
-        tx_controls: TransactionControls,
-        connection_label: Label,
-        status: Label,
-        editor_panel: EditorPanel,
-        results_panel: ResultsPanel,
-        schema_panel: SchemaBrowserPanel,
-    ) -> Self {
+    pub fn from_actions(ctx: &super::InstallActionsContext<'_>) -> Self {
         Self {
-            window,
-            state,
-            tx_controls,
-            connection_label,
-            status,
-            editor_panel,
-            results_panel,
-            schema_panel,
+            window: ctx.window.clone(),
+            state: ctx.state.clone(),
+            tx_controls: ctx.tx_controls.clone(),
+            connection_label: ctx.connection_label.clone(),
+            status: ctx.status.clone(),
+            editor_panel: ctx.editor_panel.clone(),
+            results_panel: ctx.results_panel.clone(),
+            schema_panel: ctx.schema_panel.clone(),
             on_connections_changed: Rc::new(RefCell::new(None)),
         }
     }

@@ -309,18 +309,17 @@ fn update_tx_state_from_sql(flag: &AtomicBool, sql: &str) {
         return;
     };
     let clean = first.trim_start_matches([';', '(']);
-    if clean.eq_ignore_ascii_case("BEGIN") {
-        flag.store(true, Ordering::SeqCst);
-    } else if clean.eq_ignore_ascii_case("START")
-        && words
-            .next()
-            .is_some_and(|w| w.trim_end_matches(';').eq_ignore_ascii_case("TRANSACTION"))
+    if clean.eq_ignore_ascii_case("BEGIN")
+        || (clean.eq_ignore_ascii_case("START")
+            && words
+                .next()
+                .is_some_and(|w| w.trim_end_matches(';').eq_ignore_ascii_case("TRANSACTION")))
     {
         flag.store(true, Ordering::SeqCst);
-    } else if clean.eq_ignore_ascii_case("COMMIT") || clean.eq_ignore_ascii_case("END") {
-        flag.store(false, Ordering::SeqCst);
-    } else if clean.eq_ignore_ascii_case("ROLLBACK")
-        && !words.next().is_some_and(|w| w.eq_ignore_ascii_case("TO"))
+    } else if clean.eq_ignore_ascii_case("COMMIT")
+        || clean.eq_ignore_ascii_case("END")
+        || (clean.eq_ignore_ascii_case("ROLLBACK")
+            && !words.next().is_some_and(|w| w.eq_ignore_ascii_case("TO")))
     {
         flag.store(false, Ordering::SeqCst);
     }
@@ -429,10 +428,8 @@ impl PostgresDatabase {
                     SimpleQueryMessage::CommandComplete(count) => {
                         last_affected = Some(count as usize);
                     }
-                    SimpleQueryMessage::RowDescription(desc) => {
-                        if columns.is_none() {
-                            columns = Some(desc.iter().map(|c| c.name().to_string()).collect());
-                        }
+                    SimpleQueryMessage::RowDescription(desc) if columns.is_none() => {
+                        columns = Some(desc.iter().map(|c| c.name().to_string()).collect());
                     }
                     _ => {}
                 }

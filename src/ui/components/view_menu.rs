@@ -3,6 +3,8 @@ use gtk::{Align, Box as GtkBox, Button, Label, Orientation, Separator, Switch, T
 use std::cell::RefCell;
 use std::rc::Rc;
 
+type ShowCallback = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
 #[derive(Clone)]
 pub struct ViewMenuPanel {
     pub root: GtkBox,
@@ -12,7 +14,7 @@ pub struct ViewMenuPanel {
     pub zoom_out_btn: Button,
     pub zoom_reset_btn: Button,
     pub zoom_in_btn: Button,
-    on_show: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    on_show: ShowCallback,
 }
 
 fn switch_row(title: &str) -> (GtkBox, Switch) {

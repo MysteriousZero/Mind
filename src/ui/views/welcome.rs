@@ -6,6 +6,8 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
+type OpenRecentCallback = Rc<RefCell<Option<Rc<dyn Fn(&ConnectionProfile)>>>>;
+
 #[derive(Clone)]
 pub struct WelcomeView {
     pub root: GtkBox,
@@ -17,7 +19,7 @@ pub struct WelcomeView {
     recent_section: GtkBox,
     recent_list: GtkBox,
     has_recent: Rc<Cell<bool>>,
-    on_open_recent: Rc<RefCell<Option<Rc<dyn Fn(&ConnectionProfile)>>>>,
+    on_open_recent: OpenRecentCallback,
 }
 
 impl WelcomeView {

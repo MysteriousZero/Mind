@@ -516,34 +516,31 @@ where
 
         if let Some(row) = expander.child()
             && let Ok(row) = row.downcast::<gtk::Box>()
+            && let Some(icon) = row.first_child().and_downcast::<gtk::Image>()
         {
-            if let Some(icon) = row.first_child().and_downcast::<gtk::Image>() {
-                if node.icon_name.starts_with('/') {
-                    let svg = icon::from_resource(&node.icon_name);
-                    icon.set_paintable(Some(&svg));
-                    icon.set_pixel_size(16);
-                } else {
-                    icon.set_icon_name(Some(&node.icon_name));
-                }
+            if node.icon_name.starts_with('/') {
+                let svg = icon::from_resource(&node.icon_name);
+                icon.set_paintable(Some(&svg));
+                icon.set_pixel_size(16);
+            } else {
+                icon.set_icon_name(Some(&node.icon_name));
+            }
 
-                if let Some(label) = icon.next_sibling().and_downcast::<gtk::Label>() {
-                    label.set_text(&node.label);
+            if let Some(label) = icon.next_sibling().and_downcast::<gtk::Label>() {
+                label.set_text(&node.label);
 
-                    if let Some(detail) = label.next_sibling().and_downcast::<gtk::Label>() {
-                        if let Some(detail_text) = node.detail.as_deref() {
-                            detail.set_text(detail_text);
-                            detail.set_visible(true);
-                        } else {
-                            detail.set_text("");
-                            detail.set_visible(false);
-                        }
-                        row.set_tooltip_text(node.tooltip.as_deref());
+                if let Some(detail) = label.next_sibling().and_downcast::<gtk::Label>() {
+                    if let Some(detail_text) = node.detail.as_deref() {
+                        detail.set_text(detail_text);
+                        detail.set_visible(true);
+                    } else {
+                        detail.set_text("");
+                        detail.set_visible(false);
+                    }
+                    row.set_tooltip_text(node.tooltip.as_deref());
 
-                        if let Some(erd_button) =
-                            detail.next_sibling().and_downcast::<gtk::Button>()
-                        {
-                            erd_button.set_visible(matches!(node.kind, SchemaNodeKind::Database));
-                        }
+                    if let Some(erd_button) = detail.next_sibling().and_downcast::<gtk::Button>() {
+                        erd_button.set_visible(matches!(node.kind, SchemaNodeKind::Database));
                     }
                 }
             }

@@ -35,6 +35,12 @@ use std::rc::Rc;
 
 type CloseDirtyTabCallback = Rc<RefCell<Option<Rc<dyn Fn(String, Buffer, Rc<dyn Fn()>)>>>>;
 
+type TabsChangedCallback = Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>;
+type VoidCallback = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+type GoToDefinitionCallback = Rc<RefCell<Option<Rc<dyn Fn(Option<DefinitionTarget>)>>>>;
+type ErdSelectTableCallback = Rc<RefCell<Option<Rc<dyn Fn(Option<String>)>>>>;
+type ErdOpenTableCallback = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
+
 #[derive(Clone)]
 pub struct EditorPanel {
     pub root: Stack,
@@ -54,14 +60,14 @@ pub struct EditorPanel {
     editor_scheme: Rc<RefCell<String>>,
     font_css: CssProvider,
     suppress_session_dirty: Rc<Cell<bool>>,
-    on_tabs_changed: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
-    on_session_dirty: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    on_tabs_changed: TabsChangedCallback,
+    on_session_dirty: VoidCallback,
     on_close_dirty_tab: CloseDirtyTabCallback,
     on_validate_buffer: ValidateBufferCallback,
     on_cursor_diagnostic: CursorDiagnosticCallback,
-    on_go_to_definition: Rc<RefCell<Option<Rc<dyn Fn(Option<DefinitionTarget>)>>>>,
-    on_erd_select_table: Rc<RefCell<Option<Rc<dyn Fn(Option<String>)>>>>,
-    on_erd_open_table: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+    on_go_to_definition: GoToDefinitionCallback,
+    on_erd_select_table: ErdSelectTableCallback,
+    on_erd_open_table: ErdOpenTableCallback,
 }
 
 impl EditorPanel {

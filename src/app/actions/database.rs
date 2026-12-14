@@ -1,21 +1,16 @@
+use gtk::ApplicationWindow;
 use gtk::gio;
 use gtk::prelude::*;
-use gtk::{ApplicationWindow, Label, MenuButton};
 
 use crate::app::actions::connection_ops::ConnectionUiContext;
 use crate::app::actions::transaction::confirm_if_in_transaction;
-use crate::app::state::AppState;
 use crate::db::backend::BackendCapabilities;
 use crate::db::connections::ConnectionProfile;
 use crate::ui::components::connection_switcher::ConnectionSwitcher;
-use crate::ui::components::status_bar::TransactionControls;
 use crate::ui::dialogs::connect_dialog::show_connect_dialog;
 use crate::ui::dialogs::open_dialog::show_open_connection_dialog;
 use crate::ui::dialogs::postgres_dialog::show_postgres_connection_dialog;
 use crate::ui::dialogs::profile_dialog::show_sqlite_profile_dialog;
-use crate::ui::panels::editor::EditorPanel;
-use crate::ui::panels::results::ResultsPanel;
-use crate::ui::panels::schema_browser::SchemaBrowserPanel;
 
 pub fn sync_execution_actions(
     window: &ApplicationWindow,
@@ -115,29 +110,13 @@ pub fn sync_execution_actions(
     }
 }
 
-pub fn install(
-    window: &ApplicationWindow,
-    state: &AppState,
-    tx_controls: &TransactionControls,
-    connection_label: &Label,
-    connection_button: &MenuButton,
-    status: &Label,
-    editor_panel: &EditorPanel,
-    results_panel: &ResultsPanel,
-    schema_panel: &SchemaBrowserPanel,
-) {
-    let ctx = ConnectionUiContext::new(
-        window.clone(),
-        state.clone(),
-        tx_controls.clone(),
-        connection_label.clone(),
-        status.clone(),
-        editor_panel.clone(),
-        results_panel.clone(),
-        schema_panel.clone(),
-    );
+pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
+    let window = actions_ctx.window;
+    let state = actions_ctx.state;
+    let editor_panel = actions_ctx.editor_panel;
+    let ctx = ConnectionUiContext::from_actions(actions_ctx);
 
-    let switcher = ConnectionSwitcher::build_and_attach(connection_button);
+    let switcher = ConnectionSwitcher::build_and_attach(actions_ctx.connection_button);
     {
         let switcher_for_update = switcher.clone();
         ctx.set_on_connections_changed(move |profiles, active_key| {

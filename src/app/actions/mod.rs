@@ -59,33 +59,32 @@ fn schema_tree_path(
     path
 }
 
-pub fn install_all(
-    window: &ApplicationWindow,
-    state: &AppState,
-    tx_controls: &TransactionControls,
-    connection_label: &Label,
-    connection_button: &MenuButton,
-    status: &Label,
-    editor_panel: &EditorPanel,
-    results_panel: &ResultsPanel,
-    schema_panel: &SchemaBrowserPanel,
-    schema_button: &Button,
-    results_button: &Button,
-    theme_button: &Button,
-    view_menu: Option<&crate::ui::components::view_menu::ViewMenuPanel>,
-) {
+pub struct InstallActionsContext<'a> {
+    pub window: &'a ApplicationWindow,
+    pub state: &'a AppState,
+    pub tx_controls: &'a TransactionControls,
+    pub connection_label: &'a Label,
+    pub connection_button: &'a MenuButton,
+    pub status: &'a Label,
+    pub editor_panel: &'a EditorPanel,
+    pub results_panel: &'a ResultsPanel,
+    pub schema_panel: &'a SchemaBrowserPanel,
+    pub schema_button: &'a Button,
+    pub results_button: &'a Button,
+    pub theme_button: &'a Button,
+    pub view_menu: Option<&'a crate::ui::components::view_menu::ViewMenuPanel>,
+}
+
+pub fn install_all(ctx: InstallActionsContext<'_>) {
+    let window = ctx.window;
+    let state = ctx.state;
+    let status = ctx.status;
+    let editor_panel = ctx.editor_panel;
+    let results_panel = ctx.results_panel;
+    let schema_panel = ctx.schema_panel;
+
     editor_panel.apply_preferences(&state.preferences.borrow());
-    database::install(
-        window,
-        state,
-        tx_controls,
-        connection_label,
-        connection_button,
-        status,
-        editor_panel,
-        results_panel,
-        schema_panel,
-    );
+    database::install(&ctx);
     query::install(
         window,
         state,
@@ -115,17 +114,7 @@ pub fn install_all(
     );
     transaction::install(window, state, status, editor_panel, schema_panel);
     browse::install(window, state, status, results_panel, schema_panel);
-    view::install(
-        window,
-        state,
-        editor_panel,
-        results_panel,
-        schema_panel,
-        schema_button,
-        results_button,
-        theme_button,
-        view_menu,
-    );
+    view::install(&ctx);
     help::install(window, state);
 
     let win = window.clone();

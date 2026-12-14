@@ -48,15 +48,19 @@ pub fn refresh_history_views(
     }
 }
 
-pub(self) fn record_and_refresh(
+struct HistoryRecord<'a> {
+    tab_title: &'a str,
+    sql: &'a str,
+    status: &'a str,
+    summary: &'a str,
+    duration_ms: u64,
+}
+
+fn record_and_refresh(
     history: &Rc<RefCell<Option<HistoryStore>>>,
     connection_key: &Rc<RefCell<Option<String>>>,
     panel: &ResultsPanel,
-    tab_title: &str,
-    sql: &str,
-    status: &str,
-    summary: &str,
-    duration_ms: u64,
+    entry: HistoryRecord<'_>,
 ) {
     let key = connection_key
         .borrow()
@@ -65,7 +69,14 @@ pub(self) fn record_and_refresh(
         .to_string();
 
     if let Some(store) = history.borrow().as_ref()
-        && let Err(error) = store.record_history(&key, tab_title, sql, status, summary, duration_ms)
+        && let Err(error) = store.record_history(
+            &key,
+            entry.tab_title,
+            entry.sql,
+            entry.status,
+            entry.summary,
+            entry.duration_ms,
+        )
     {
         eprintln!("Failed to record query history: {error}");
     }

@@ -48,6 +48,9 @@ struct CanvasState {
     needs_initial_fit: bool,
 }
 
+type SelectTableCallback = Rc<RefCell<Option<Rc<dyn Fn(Option<&str>)>>>>;
+type OpenTableCallback = Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>;
+
 #[derive(Clone)]
 pub struct ErdCanvas {
     pub root: GtkBox,
@@ -58,8 +61,8 @@ pub struct ErdCanvas {
     updating_controls: Rc<Cell<bool>>,
     zoom_label: Label,
     state: Rc<RefCell<CanvasState>>,
-    on_select_table: Rc<RefCell<Option<Rc<dyn Fn(Option<&str>)>>>>,
-    on_open_table: Rc<RefCell<Option<Rc<dyn Fn(&str)>>>>,
+    on_select_table: SelectTableCallback,
+    on_open_table: OpenTableCallback,
 }
 
 impl ErdCanvas {
