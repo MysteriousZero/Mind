@@ -13,14 +13,16 @@ jobs:
   check-and-test:
     name: Build, Clippy & Test
     runs-on: ubuntu-26.04
+    container:
+      image: ghcr.io/samsterzero/mind-ci:latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # - name: Install Rust toolchain
+      #   uses: dtolnay/rust-toolchain@stable
+      #   with:
+      #     components: rustfmt, clippy
 
       - name: Cache Cargo registry and target
         uses: actions/cache@v4
@@ -33,16 +35,16 @@ jobs:
             target/
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Install GTK4 & GtkSourceView 5 system libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            pkg-config \
-            libgtk-4-dev \
-            libgtksourceview-5-dev \
-            libglib2.0-dev \
-            libssl-dev
+      # - name: Install GTK4 & GtkSourceView 5 system libraries
+      #   run: |
+      #     sudo apt-get update
+      #     sudo apt-get install -y --no-install-recommends \
+      #       build-essential \
+      #       pkg-config \
+      #       libgtk-4-dev \
+      #       libgtksourceview-5-dev \
+      #       libglib2.0-dev \
+      #       libssl-dev
 
       - name: Check formatting
         run: cargo fmt --check
