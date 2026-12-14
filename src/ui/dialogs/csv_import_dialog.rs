@@ -29,7 +29,10 @@ fn truncate_preview(text: &str) -> String {
     if single_line.chars().count() <= PREVIEW_CELL_MAX_CHARS {
         return single_line;
     }
-    let truncated: String = single_line.chars().take(PREVIEW_CELL_MAX_CHARS - 1).collect();
+    let truncated: String = single_line
+        .chars()
+        .take(PREVIEW_CELL_MAX_CHARS - 1)
+        .collect();
     format!("{truncated}…")
 }
 

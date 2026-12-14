@@ -36,10 +36,8 @@ pub fn resolve_single_params(
         })
         .collect();
 
-    let indexed_keys: Vec<(usize, String)> = specs
-        .into_iter()
-        .map(|s| (s.index, s.cache_key))
-        .collect();
+    let indexed_keys: Vec<(usize, String)> =
+        specs.into_iter().map(|s| (s.index, s.cache_key)).collect();
 
     prompt_bind_parameters(window, dialog_title, &items, cache, move |bound| {
         let pairs: Vec<(usize, CellValue)> = indexed_keys
@@ -165,8 +163,14 @@ mod tests {
 
         let mut bound = HashMap::new();
         bound.insert(":id".to_string(), CellValue::Integer(7));
-        bound.insert(plan.items[1].cache_key.clone(), CellValue::Text("one".into()));
-        bound.insert(plan.items[2].cache_key.clone(), CellValue::Text("two".into()));
+        bound.insert(
+            plan.items[1].cache_key.clone(),
+            CellValue::Text("one".into()),
+        );
+        bound.insert(
+            plan.items[2].cache_key.clone(),
+            CellValue::Text("two".into()),
+        );
 
         let materialized = materialize_batch_params(stmts, plan.per_statement_keys, &bound);
         assert_eq!(

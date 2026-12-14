@@ -16,7 +16,8 @@ impl TransactionControls {
         self.auto_button.set_visible(connected && !in_transaction);
         self.tx_badge.set_visible(connected && in_transaction);
         self.commit_button.set_visible(connected && in_transaction);
-        self.rollback_button.set_visible(connected && in_transaction);
+        self.rollback_button
+            .set_visible(connected && in_transaction);
     }
 }
 

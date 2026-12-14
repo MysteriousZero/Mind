@@ -199,9 +199,7 @@ pub struct BackendCapabilities {
 }
 
 fn unsupported(driver: &str, feature: &str) -> DbError {
-    DbError::UnsupportedOperation(format!(
-        "Backend '{driver}' does not support {feature}."
-    ))
+    DbError::UnsupportedOperation(format!("Backend '{driver}' does not support {feature}."))
 }
 
 /// Object-safe backend contract executed on the database session worker thread.
@@ -256,11 +254,7 @@ pub trait DatabaseBackend: Send {
         Err(unsupported(self.driver_id(), "inline row editing"))
     }
 
-    fn insert_table_row(
-        &self,
-        _table_name: &str,
-        _values: &[(String, CellValue)],
-    ) -> DbResult<()> {
+    fn insert_table_row(&self, _table_name: &str, _values: &[(String, CellValue)]) -> DbResult<()> {
         Err(unsupported(self.driver_id(), "row insertion"))
     }
 
@@ -293,7 +287,10 @@ pub trait DatabaseBackend: Send {
     }
 
     fn inspect_stats(&self, _kind: InspectionReportKind) -> DbResult<InspectionOutcome> {
-        Err(unsupported(self.driver_id(), "database statistics inspection"))
+        Err(unsupported(
+            self.driver_id(),
+            "database statistics inspection",
+        ))
     }
 }
 

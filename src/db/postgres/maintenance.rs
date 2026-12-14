@@ -24,7 +24,8 @@ fn non_transactional_op_label(op: &MaintenanceOperation) -> Option<&'static str>
             concurrently: false,
         }
         | MaintenanceOperation::RefreshMaterializedView {
-            concurrently: false, ..
+            concurrently: false,
+            ..
         } => None,
     }
 }
@@ -34,40 +35,30 @@ pub(super) fn build_pg_maintenance_sql(
     current_database: &str,
 ) -> DbResult<String> {
     let sql = match op {
-        MaintenanceOperation::Analyze { target } => match target
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(tbl) => format!("ANALYZE {};", quote_pg_qualified(tbl)),
-            None => "ANALYZE;".to_string(),
-        },
-        MaintenanceOperation::Vacuum { target } => match target
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(tbl) => format!("VACUUM {};", quote_pg_qualified(tbl)),
-            None => "VACUUM;".to_string(),
-        },
-        MaintenanceOperation::VacuumAnalyze { target } => match target
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(tbl) => format!("VACUUM (ANALYZE) {};", quote_pg_qualified(tbl)),
-            None => "VACUUM (ANALYZE);".to_string(),
-        },
+        MaintenanceOperation::Analyze { target } => {
+            match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(tbl) => format!("ANALYZE {};", quote_pg_qualified(tbl)),
+                None => "ANALYZE;".to_string(),
+            }
+        }
+        MaintenanceOperation::Vacuum { target } => {
+            match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(tbl) => format!("VACUUM {};", quote_pg_qualified(tbl)),
+                None => "VACUUM;".to_string(),
+            }
+        }
+        MaintenanceOperation::VacuumAnalyze { target } => {
+            match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(tbl) => format!("VACUUM (ANALYZE) {};", quote_pg_qualified(tbl)),
+                None => "VACUUM (ANALYZE);".to_string(),
+            }
+        }
         MaintenanceOperation::Reindex {
             target,
             concurrently,
         } => {
             let conc = if *concurrently { " CONCURRENTLY" } else { "" };
-            match target
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
+            match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 Some(tbl) => format!("REINDEX TABLE{conc} {};", quote_pg_qualified(tbl)),
                 None => format!(
                     "REINDEX DATABASE{conc} {};",
@@ -106,7 +97,8 @@ impl PostgresDatabase {
         }
 
         let mut client = self.client.lock().expect("postgres client lock");
-        let current_db: String = if matches!(op, MaintenanceOperation::Reindex { target: None, .. }) {
+        let current_db: String = if matches!(op, MaintenanceOperation::Reindex { target: None, .. })
+        {
             client
                 .query_one("SELECT current_database()", &[])
                 .map_err(|err| map_pg_error("SELECT current_database()", err))?

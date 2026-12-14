@@ -256,8 +256,7 @@ impl SettingsWorkspaceTab {
         browser_grid.attach(&page_size_dropdown, 1, 0, 1, 1);
         workspace_card.append(&browser_grid);
 
-        let (restore_row, restore_switch) =
-            toggle_row("Reopen last database workspace on startup");
+        let (restore_row, restore_switch) = toggle_row("Reopen last database workspace on startup");
         workspace_card.append(&restore_row);
         general_page.append(&workspace_card);
 
@@ -338,29 +337,31 @@ impl SettingsWorkspaceTab {
             let page_size_dropdown = page_size_dropdown.clone();
             let restore_switch = restore_switch.clone();
 
-            Rc::new(move |prefs: &AppPreferences, snapshot: Option<&ThemeSnapshot>| {
-                suppress_sync.set(true);
-                appearance.sync(prefs, snapshot);
-                sync_font_stepper(prefs.editor_font_size);
-                let tab_idx = ALLOWED_TAB_WIDTHS
-                    .iter()
-                    .position(|&w| w == prefs.tab_width)
-                    .unwrap_or(1) as u32;
-                tab_dropdown.set_selected(tab_idx);
-                spaces_switch.set_active(prefs.insert_spaces);
-                line_numbers_switch.set_active(prefs.show_line_numbers);
-                current_line_switch.set_active(prefs.highlight_current_line);
-                auto_indent_switch.set_active(prefs.auto_indent);
-                toolbar_switch.set_active(prefs.show_editor_toolbar);
-                let page_idx = ALLOWED_PAGE_SIZES
-                    .iter()
-                    .position(|&s| s == prefs.browse_page_size)
-                    .unwrap_or(2) as u32;
-                page_size_dropdown.set_selected(page_idx);
-                restore_switch.set_active(prefs.restore_last_workspace);
-                shortcuts_section.sync(prefs);
-                suppress_sync.set(false);
-            })
+            Rc::new(
+                move |prefs: &AppPreferences, snapshot: Option<&ThemeSnapshot>| {
+                    suppress_sync.set(true);
+                    appearance.sync(prefs, snapshot);
+                    sync_font_stepper(prefs.editor_font_size);
+                    let tab_idx = ALLOWED_TAB_WIDTHS
+                        .iter()
+                        .position(|&w| w == prefs.tab_width)
+                        .unwrap_or(1) as u32;
+                    tab_dropdown.set_selected(tab_idx);
+                    spaces_switch.set_active(prefs.insert_spaces);
+                    line_numbers_switch.set_active(prefs.show_line_numbers);
+                    current_line_switch.set_active(prefs.highlight_current_line);
+                    auto_indent_switch.set_active(prefs.auto_indent);
+                    toolbar_switch.set_active(prefs.show_editor_toolbar);
+                    let page_idx = ALLOWED_PAGE_SIZES
+                        .iter()
+                        .position(|&s| s == prefs.browse_page_size)
+                        .unwrap_or(2) as u32;
+                    page_size_dropdown.set_selected(page_idx);
+                    restore_switch.set_active(prefs.restore_last_workspace);
+                    shortcuts_section.sync(prefs);
+                    suppress_sync.set(false);
+                },
+            )
         };
 
         sync_controls(&initial, None);

@@ -1,11 +1,13 @@
+use super::EditorPanel;
 use super::session::compute_is_dirty;
 use super::view_config::{apply_view_preferences, create_sql_buffer, create_sql_view};
-use super::EditorPanel;
 use crate::ui::components::icon;
 use crate::ui::components::sql_completion_popup::{self, CompletionPopupHandle};
 use crate::ui::components::sql_diagnostics_controller::DiagnosticsController;
 use gtk::prelude::*;
-use gtk::{Align, Box as GtkBox, Button, GestureClick, Label, Orientation, PolicyType, ScrolledWindow, gdk};
+use gtk::{
+    Align, Box as GtkBox, Button, GestureClick, Label, Orientation, PolicyType, ScrolledWindow, gdk,
+};
 use sourceview5::{Buffer, View};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -56,9 +58,8 @@ impl EditorPanel {
 
     pub(super) fn sync_visibility(&self) {
         let has_sql_tabs = self.has_tabs();
-        let has_any_tabs = has_sql_tabs
-            || self.erd_tab.borrow().is_some()
-            || self.settings_tab.borrow().is_some();
+        let has_any_tabs =
+            has_sql_tabs || self.erd_tab.borrow().is_some() || self.settings_tab.borrow().is_some();
         if has_any_tabs {
             self.root.set_visible_child_name("tabs");
         } else {
@@ -284,7 +285,11 @@ impl EditorPanel {
         {
             let panel = self.clone();
             let page_close = page.clone();
-            handler(title, buffer, Rc::new(move || panel.close_page(&page_close)));
+            handler(
+                title,
+                buffer,
+                Rc::new(move || panel.close_page(&page_close)),
+            );
             return;
         }
 

@@ -121,9 +121,11 @@ impl EditorPanel {
                 tabs.iter_mut()
                     .find(|tab| tab.page.upcast_ref::<gtk::Widget>() == &active)
                     .and_then(|tab| {
-                        let existing = tab
-                            .buffer
-                            .text(&tab.buffer.start_iter(), &tab.buffer.end_iter(), false);
+                        let existing = tab.buffer.text(
+                            &tab.buffer.start_iter(),
+                            &tab.buffer.end_iter(),
+                            false,
+                        );
                         if existing.trim().is_empty() {
                             if let Some(new_title) = &resolved_title {
                                 tab.title = new_title.clone();

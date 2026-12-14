@@ -149,9 +149,19 @@ fn build_palette(dark: bool, custom: Option<&ColorPalette>) -> Palette {
     }
     if fg.is_some() || card_bg.is_some() || view_bg.is_some() || window_bg.is_some() {
         pal.text_muted = mix_rgb(pal.text, pal.card_bg, 0.42);
-        pal.dot = (pal.text.0, pal.text.1, pal.text.2, if dark { 0.08 } else { 0.10 });
+        pal.dot = (
+            pal.text.0,
+            pal.text.1,
+            pal.text.2,
+            if dark { 0.08 } else { 0.10 },
+        );
         pal.card_border = (pal.text.0, pal.text.1, pal.text.2, 0.16);
-        pal.row_hover = (pal.text.0, pal.text.1, pal.text.2, if dark { 0.04 } else { 0.03 });
+        pal.row_hover = (
+            pal.text.0,
+            pal.text.1,
+            pal.text.2,
+            if dark { 0.04 } else { 0.03 },
+        );
         let edge_rgb = mix_rgb(pal.text, pal.bg, 0.35);
         pal.edge = (edge_rgb.0, edge_rgb.1, edge_rgb.2, 0.60);
     }
@@ -229,15 +239,7 @@ pub fn draw(cr: &Context, width: i32, height: i32, state: &ErdRenderState<'_>) {
     let _ = cr.restore();
 }
 
-fn draw_grid(
-    cr: &Context,
-    w: f64,
-    h: f64,
-    pan_x: f64,
-    pan_y: f64,
-    zoom: f64,
-    palette: &Palette,
-) {
+fn draw_grid(cr: &Context, w: f64, h: f64, pan_x: f64, pan_y: f64, zoom: f64, palette: &Palette) {
     let spacing = (24.0 * zoom).max(12.0);
     let offset_x = pan_x.rem_euclid(spacing);
     let offset_y = pan_y.rem_euclid(spacing);
@@ -291,8 +293,7 @@ fn draw_enum_usage(
     let ey = enum_node.y + enum_node.header_height * 0.5;
 
     let active_node = state.selected_table.or(state.hovered_table);
-    let highlighted =
-        active_node.is_some_and(|n| n == usage.table_name || n == enum_key.as_str());
+    let highlighted = active_node.is_some_and(|n| n == usage.table_name || n == enum_key.as_str());
 
     if highlighted {
         cr.set_source_rgb(palette.enum_fg.0, palette.enum_fg.1, palette.enum_fg.2);
@@ -343,8 +344,7 @@ fn draw_relationship(
     let ey = to_node.column_center_y(to_col_idx);
 
     let active_table = state.selected_table.or(state.hovered_table);
-    let highlighted = active_table
-        .is_some_and(|tbl| tbl == rel.from_table || tbl == rel.to_table);
+    let highlighted = active_table.is_some_and(|tbl| tbl == rel.from_table || tbl == rel.to_table);
 
     if highlighted {
         cr.set_source_rgb(palette.accent.0, palette.accent.1, palette.accent.2);
@@ -367,7 +367,13 @@ fn draw_relationship(
         cr.curve_to(loop_x, sy, loop_x, ey_loop, sx, ey_loop);
         let _ = cr.stroke();
 
-        draw_endpoint_marker(cr, sx, sy, 1.0, rel.cardinality == ErdCardinality::ManyToOne);
+        draw_endpoint_marker(
+            cr,
+            sx,
+            sy,
+            1.0,
+            rel.cardinality == ErdCardinality::ManyToOne,
+        );
         draw_endpoint_marker(cr, sx, ey_loop, 1.0, false);
         return;
     }
@@ -379,7 +385,13 @@ fn draw_relationship(
     cr.curve_to(sx + dir_s * ctrl, sy, ex + dir_e * ctrl, ey, ex, ey);
     let _ = cr.stroke();
 
-    draw_endpoint_marker(cr, sx, sy, dir_s, rel.cardinality == ErdCardinality::ManyToOne);
+    draw_endpoint_marker(
+        cr,
+        sx,
+        sy,
+        dir_s,
+        rel.cardinality == ErdCardinality::ManyToOne,
+    );
     draw_endpoint_marker(cr, ex, ey, dir_e, false);
 }
 
@@ -418,7 +430,14 @@ fn draw_table_card(
     let radius = 8.0;
 
     // Drop shadow.
-    rounded_rect(cr, node.x + 1.0, node.y + 3.0, node.width, node.height, radius);
+    rounded_rect(
+        cr,
+        node.x + 1.0,
+        node.y + 3.0,
+        node.width,
+        node.height,
+        radius,
+    );
     cr.set_source_rgba(
         palette.shadow.0,
         palette.shadow.1,
@@ -460,8 +479,14 @@ fn draw_table_card(
     // Header title + optional schema pill.
     let mut header_right_edge = node.x + node.width - 10.0;
     if let Some(schema) = table.schema_name.as_deref() {
-        header_right_edge =
-            draw_header_pill(cr, header_right_edge, node.y + 8.0, schema, palette.fk_bg, palette.fk_fg);
+        header_right_edge = draw_header_pill(
+            cr,
+            header_right_edge,
+            node.y + 8.0,
+            schema,
+            palette.fk_bg,
+            palette.fk_fg,
+        );
     }
 
     cr.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
@@ -575,7 +600,14 @@ fn draw_enum_card(
 ) {
     let radius = 8.0;
 
-    rounded_rect(cr, node.x + 1.0, node.y + 3.0, node.width, node.height, radius);
+    rounded_rect(
+        cr,
+        node.x + 1.0,
+        node.y + 3.0,
+        node.width,
+        node.height,
+        radius,
+    );
     cr.set_source_rgba(
         palette.shadow.0,
         palette.shadow.1,
@@ -749,11 +781,21 @@ mod tests {
         assert!(light_default.bg.0 > 0.9 && dark_default.bg.0 < 0.2);
 
         let mut custom = ColorPalette::default();
-        custom.set(ColorVar::ViewBg, Some("#102030".to_string())).unwrap();
-        custom.set(ColorVar::CardBg, Some("#182838".to_string())).unwrap();
-        custom.set(ColorVar::HeaderbarBg, Some("#203040".to_string())).unwrap();
-        custom.set(ColorVar::Fg, Some("#e0f0ff".to_string())).unwrap();
-        custom.set(ColorVar::Accent, Some("#ff8800".to_string())).unwrap();
+        custom
+            .set(ColorVar::ViewBg, Some("#102030".to_string()))
+            .unwrap();
+        custom
+            .set(ColorVar::CardBg, Some("#182838".to_string()))
+            .unwrap();
+        custom
+            .set(ColorVar::HeaderbarBg, Some("#203040".to_string()))
+            .unwrap();
+        custom
+            .set(ColorVar::Fg, Some("#e0f0ff".to_string()))
+            .unwrap();
+        custom
+            .set(ColorVar::Accent, Some("#ff8800".to_string()))
+            .unwrap();
 
         let themed = build_palette(true, Some(&custom));
         assert!((themed.bg.0 - 16.0 / 255.0).abs() < 1e-6);

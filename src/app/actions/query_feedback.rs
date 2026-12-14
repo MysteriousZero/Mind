@@ -45,7 +45,9 @@ pub fn statement_at_cursor_with_offset(
             let sel_start_byte = byte_offset_at_char(&full_sql, sel_start.offset());
             return Some(StatementInput {
                 sql: trimmed.to_string(),
-                start_byte: sel_start_byte.saturating_add(leading_ws).min(full_sql.len()),
+                start_byte: sel_start_byte
+                    .saturating_add(leading_ws)
+                    .min(full_sql.len()),
             });
         }
     }
@@ -63,10 +65,7 @@ pub fn statement_at_cursor_with_offset(
     })
 }
 
-pub fn batch_statements_with_offsets(
-    full_sql: &str,
-    dialect: SqlDialect,
-) -> Vec<StatementInput> {
+pub fn batch_statements_with_offsets(full_sql: &str, dialect: SqlDialect) -> Vec<StatementInput> {
     split_statement_spans(dialect, full_sql)
         .into_iter()
         .map(|span| StatementInput {

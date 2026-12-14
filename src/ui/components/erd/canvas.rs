@@ -276,8 +276,7 @@ impl ErdCanvas {
                         st.schema_filter = None;
                     }
                     let model = raw.filtered(st.schema_filter.as_deref(), st.show_enums);
-                    let layout =
-                        layout::merge_with_saved_positions(&model, &st.saved_positions);
+                    let layout = layout::merge_with_saved_positions(&model, &st.saved_positions);
                     if st
                         .selected_table
                         .as_deref()
@@ -663,7 +662,12 @@ fn hit_test(st: &CanvasState, sx: f64, sy: f64) -> Option<String> {
         .node_order
         .iter()
         .rev()
-        .find(|name| st.layout.nodes.get(*name).is_some_and(|n| n.contains(wx, wy)))
+        .find(|name| {
+            st.layout
+                .nodes
+                .get(*name)
+                .is_some_and(|n| n.contains(wx, wy))
+        })
         .cloned()
 }
 

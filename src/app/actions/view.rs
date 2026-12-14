@@ -343,7 +343,9 @@ pub fn install(
             }
             let prefs = prefs_sync.borrow();
             if panel_sync.toolbar_switch.is_active() != prefs.show_editor_toolbar {
-                panel_sync.toolbar_switch.set_active(prefs.show_editor_toolbar);
+                panel_sync
+                    .toolbar_switch
+                    .set_active(prefs.show_editor_toolbar);
             }
             sync_view_menu_zoom(&panel_sync, prefs.zoom_percent);
         });

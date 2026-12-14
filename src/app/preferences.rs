@@ -191,9 +191,7 @@ impl AppPreferences {
         self.shortcuts
             .get(id)
             .cloned()
-            .or_else(|| {
-                crate::app::shortcuts::spec_by_id(id).map(|s| s.default_accel.to_string())
-            })
+            .or_else(|| crate::app::shortcuts::spec_by_id(id).map(|s| s.default_accel.to_string()))
             .unwrap_or_default()
     }
 

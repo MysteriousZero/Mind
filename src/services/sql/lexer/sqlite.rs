@@ -32,8 +32,7 @@ impl StatementTracker for SqliteStatementTracker {
         } else if self.word_index == 1 && self.saw_create {
             if word.eq_ignore_ascii_case("TRIGGER") {
                 self.is_create_trigger = true;
-            } else if !word.eq_ignore_ascii_case("TEMP")
-                && !word.eq_ignore_ascii_case("TEMPORARY")
+            } else if !word.eq_ignore_ascii_case("TEMP") && !word.eq_ignore_ascii_case("TEMPORARY")
             {
                 self.saw_create = false;
             }

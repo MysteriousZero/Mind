@@ -35,7 +35,10 @@ fn unique_temp_backup_path(dest: &Path) -> DbResult<PathBuf> {
         .ok_or_else(|| DbError::InvalidOperation("Invalid backup destination path.".to_string()))?;
 
     let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    Ok(parent.join(format!(".{stem}.mind-backup-{}-{seq}.tmp", std::process::id())))
+    Ok(parent.join(format!(
+        ".{stem}.mind-backup-{}-{seq}.tmp",
+        std::process::id()
+    )))
 }
 
 fn remove_sqlite_sidecar_files(db_path: &Path) {
@@ -148,10 +151,14 @@ impl Database {
         // Validate that the chosen file is a healthy SQLite database before touching main.
         {
             let mut stmt = source_conn.prepare("PRAGMA quick_check;").map_err(|err| {
-                DbError::InvalidOperation(format!("Selected file is not a valid SQLite database: {err}"))
+                DbError::InvalidOperation(format!(
+                    "Selected file is not a valid SQLite database: {err}"
+                ))
             })?;
             let mut rows = stmt.query([]).map_err(|err| {
-                DbError::InvalidOperation(format!("Selected file is not a valid SQLite database: {err}"))
+                DbError::InvalidOperation(format!(
+                    "Selected file is not a valid SQLite database: {err}"
+                ))
             })?;
             let mut messages = Vec::new();
             while let Some(row) = rows.next()? {
@@ -219,17 +226,13 @@ mod tests {
         let backup_path = dir.path.join("snapshot.db");
 
         let db = Database::open(&live_path).expect("open live db");
-        db.execute(
-            "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);",
-        )
-        .expect("create table");
+        db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);")
+            .expect("create table");
         db.execute("INSERT INTO notes (body) VALUES ('before-backup');")
             .expect("seed row");
 
         // Backing up onto the open DB itself must be rejected.
-        let self_err = db
-            .backup_to(&live_path)
-            .expect_err("self-backup must fail");
+        let self_err = db.backup_to(&live_path).expect_err("self-backup must fail");
         assert!(self_err.to_string().contains("currently open"));
 
         let report = db.backup_to(&backup_path).expect("backup succeeds");
@@ -283,7 +286,9 @@ mod tests {
         assert!(schema_after.tables.iter().any(|t| t.name == "v1"));
         assert!(!schema_after.tables.iter().any(|t| t.name == "v2"));
 
-        let res = db.execute("SELECT val FROM v1;").expect("query restored v1");
+        let res = db
+            .execute("SELECT val FROM v1;")
+            .expect("query restored v1");
         assert_eq!(res.rows.len(), 1);
 
         // Restoring over self must be rejected.

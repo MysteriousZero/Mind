@@ -87,8 +87,9 @@ impl PostgresDatabase {
                 .iter()
                 .map(|(name, _)| quote_pg_ident(name))
                 .collect();
-            let placeholders: Vec<String> =
-                (1..=request.columns.len()).map(|i| format!("${i}")).collect();
+            let placeholders: Vec<String> = (1..=request.columns.len())
+                .map(|i| format!("${i}"))
+                .collect();
             let insert_sql = format!(
                 "INSERT INTO {qualified} ({}) VALUES ({})",
                 col_list.join(", "),
@@ -107,12 +108,9 @@ impl PostgresDatabase {
                         request.columns.len()
                     )));
                 }
-                let pg_params: Vec<PgBindParam<'_>> =
-                    row_values.iter().map(PgBindParam).collect();
-                let param_refs: Vec<&(dyn ToSql + Sync)> = pg_params
-                    .iter()
-                    .map(|p| p as &(dyn ToSql + Sync))
-                    .collect();
+                let pg_params: Vec<PgBindParam<'_>> = row_values.iter().map(PgBindParam).collect();
+                let param_refs: Vec<&(dyn ToSql + Sync)> =
+                    pg_params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
                 if let Err(err) = client.execute(&stmt, param_refs.as_slice()) {
                     return Err(DbError::InvalidOperation(format!(
                         "Row {} failed to insert: {}",

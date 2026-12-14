@@ -111,9 +111,13 @@ impl ConnectionUiContext {
         custom_name: Option<&str>,
         config: &ConnectionConfig,
     ) {
-        let Some(store) = self.state.connections.borrow().as_ref().map(|s| {
-            s.save_profile(original_key, custom_name, config)
-        }) else {
+        let Some(store) = self
+            .state
+            .connections
+            .borrow()
+            .as_ref()
+            .map(|s| s.save_profile(original_key, custom_name, config))
+        else {
             self.status.set_text("Connection store is unavailable.");
             return;
         };
@@ -126,7 +130,9 @@ impl ConnectionUiContext {
                     .borrow()
                     .as_deref()
                     .is_some_and(|k| original_key == Some(k) || k == saved.key);
-                if active_matches && self.state.connection_key.borrow().as_deref() == Some(saved.key.as_str()) {
+                if active_matches
+                    && self.state.connection_key.borrow().as_deref() == Some(saved.key.as_str())
+                {
                     self.connection_label.set_text(&saved.name);
                 }
                 self.status
@@ -292,9 +298,8 @@ impl ConnectionUiContext {
                         ctx.status.set_text(driver_label);
                     }
                     Err(error) => {
-                        ctx.status.set_text(&format!(
-                            "Connected, but schema refresh failed: {error}"
-                        ));
+                        ctx.status
+                            .set_text(&format!("Connected, but schema refresh failed: {error}"));
                     }
                 }
             });

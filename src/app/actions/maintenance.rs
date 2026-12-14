@@ -152,7 +152,11 @@ fn execute_maintenance_op(
 
     session.run_maintenance(op, move |result| {
         state_done.busy.set(false);
-        let caps = state_done.session.borrow().as_ref().map(|s| s.capabilities());
+        let caps = state_done
+            .session
+            .borrow()
+            .as_ref()
+            .map(|s| s.capabilities());
         sync_execution_actions(&win_done, caps, false, state_done.has_tabs.get());
 
         match result {
@@ -447,7 +451,11 @@ fn install_inspection_action(
 
         session.inspect_stats(kind, move |outcome| {
             state_done.busy.set(false);
-            let caps = state_done.session.borrow().as_ref().map(|s| s.capabilities());
+            let caps = state_done
+                .session
+                .borrow()
+                .as_ref()
+                .map(|s| s.capabilities());
             sync_execution_actions(&win_done, caps, false, state_done.has_tabs.get());
 
             match outcome {
@@ -532,7 +540,11 @@ pub fn install(
     }
 
     let inspection_actions = [
-        ("db-inspect-size", "Database Size", InspectionReportKind::DatabaseSize),
+        (
+            "db-inspect-size",
+            "Database Size",
+            InspectionReportKind::DatabaseSize,
+        ),
         (
             "db-inspect-relations",
             "Table & Index Sizes",

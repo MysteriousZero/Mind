@@ -71,7 +71,9 @@ impl SchemaBrowserPanel {
         } else if !snapshot.schemas.is_empty() {
             // Auto-expand Database -> Schemas on first load so PostgreSQL schemas are immediately visible.
             let mut initial_state = super::schema_tree::TreeState::default();
-            initial_state.expanded_paths.insert(vec!["Database".to_string()]);
+            initial_state
+                .expanded_paths
+                .insert(vec!["Database".to_string()]);
             initial_state
                 .expanded_paths
                 .insert(vec!["Database".to_string(), "Schemas".to_string()]);

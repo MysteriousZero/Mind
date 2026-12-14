@@ -122,11 +122,7 @@ impl DatabaseBackend for SqliteBackend {
             .update_table_cell(table_name, locator, column_name, new_value)
     }
 
-    fn insert_table_row(
-        &self,
-        table_name: &str,
-        values: &[(String, CellValue)],
-    ) -> DbResult<()> {
+    fn insert_table_row(&self, table_name: &str, values: &[(String, CellValue)]) -> DbResult<()> {
         self.db.insert_table_row(table_name, values)
     }
 

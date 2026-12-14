@@ -104,7 +104,10 @@ pub fn parse_csv_str(input: &str, has_header: bool, delimiter: char) -> Result<P
     let mut records = parse_records(content, delimiter)?;
 
     // Drop a single trailing empty record produced by EOF newline if present.
-    if records.last().is_some_and(|r| r.len() == 1 && r[0].is_empty()) && content.ends_with(['\n', '\r'])
+    if records
+        .last()
+        .is_some_and(|r| r.len() == 1 && r[0].is_empty())
+        && content.ends_with(['\n', '\r'])
     {
         records.pop();
     }
@@ -406,7 +409,9 @@ pub fn convert_csv_cell(
             .ok()
             .filter(|v| v.is_finite())
             .map(CellValue::Float)
-            .ok_or_else(|| format!("Invalid floating-point value for column \"{column_name}\": '{raw}'"));
+            .ok_or_else(|| {
+                format!("Invalid floating-point value for column \"{column_name}\": '{raw}'")
+            });
     }
     if upper.contains("NUM") || upper.contains("DEC") {
         let trimmed = raw.trim();
@@ -543,7 +548,10 @@ mod tests {
         let rows = build_typed_rows(&parsed, &mappings, true).expect("typed rows");
         assert_eq!(
             rows,
-            vec![vec![CellValue::Text("Alice".into()), CellValue::Integer(42)]]
+            vec![vec![
+                CellValue::Text("Alice".into()),
+                CellValue::Integer(42)
+            ]]
         );
     }
 }

@@ -86,12 +86,33 @@ pub fn install_all(
         results_panel,
         schema_panel,
     );
-    query::install(window, state, status, editor_panel, results_panel, schema_panel);
+    query::install(
+        window,
+        state,
+        status,
+        editor_panel,
+        results_panel,
+        schema_panel,
+    );
     session_recovery::install(window, state, status, editor_panel, results_panel);
     diagnostics::install(window, state, status, results_panel);
     maintenance::install(window, state, status, results_panel, schema_panel);
-    backup::install(window, state, status, editor_panel, results_panel, schema_panel);
-    csv_import::install(window, state, status, editor_panel, results_panel, schema_panel);
+    backup::install(
+        window,
+        state,
+        status,
+        editor_panel,
+        results_panel,
+        schema_panel,
+    );
+    csv_import::install(
+        window,
+        state,
+        status,
+        editor_panel,
+        results_panel,
+        schema_panel,
+    );
     transaction::install(window, state, status, editor_panel, schema_panel);
     browse::install(window, state, status, results_panel, schema_panel);
     view::install(
@@ -123,20 +144,27 @@ pub fn install_all(
         let busy = state.busy.clone();
         let editor_for_diag = editor_panel.clone();
 
-        editor_panel.set_on_validate_buffer(move |buffer, revision, statements, pending_objects| {
-            if busy.get() {
-                return;
-            }
-            let session_borrow = session.borrow();
-            let Some(active_session) = session_borrow.as_ref() else {
-                return;
-            };
+        editor_panel.set_on_validate_buffer(
+            move |buffer, revision, statements, pending_objects| {
+                if busy.get() {
+                    return;
+                }
+                let session_borrow = session.borrow();
+                let Some(active_session) = session_borrow.as_ref() else {
+                    return;
+                };
 
-            let editor_done = editor_for_diag.clone();
-            active_session.validate_statements(statements, move |issues| {
-                editor_done.apply_buffer_sqlite_issues(&buffer, revision, issues, &pending_objects);
-            });
-        });
+                let editor_done = editor_for_diag.clone();
+                active_session.validate_statements(statements, move |issues| {
+                    editor_done.apply_buffer_sqlite_issues(
+                        &buffer,
+                        revision,
+                        issues,
+                        &pending_objects,
+                    );
+                });
+            },
+        );
     }
 
     // Show diagnostic under cursor in the status bar without clobbering query results.
@@ -209,7 +237,8 @@ pub fn install_all(
                     if schema_for_def.navigate_to_path(&path) {
                         status_for_def.set_text(&format!("Navigated to table {table_name}"));
                     } else {
-                        status_for_def.set_text(&format!("Table {table_name} not found in schema browser"));
+                        status_for_def
+                            .set_text(&format!("Table {table_name} not found in schema browser"));
                     }
                 }
                 DefinitionTarget::Column {

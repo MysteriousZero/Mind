@@ -1,4 +1,6 @@
-use crate::db::schema::{CustomTypeKind, SchemaObject, SchemaObjectType, SchemaSnapshot, TableSchema};
+use crate::db::schema::{
+    CustomTypeKind, SchemaObject, SchemaObjectType, SchemaSnapshot, TableSchema,
+};
 use crate::ui::components::icon::{self, resource_path};
 use gtk::gio;
 use gtk::glib;
@@ -125,13 +127,8 @@ fn append_table_node(
         let tooltip = (!meta.is_empty()).then(|| format!("{} ({})", column.name, meta.join(" · ")));
 
         columns_group.append_child(
-            SchemaTreeNode::with_detail_and_kind(
-                &column.name,
-                detail,
-                &icon,
-                SchemaNodeKind::Item,
-            )
-            .with_tooltip(tooltip),
+            SchemaTreeNode::with_detail_and_kind(&column.name, detail, &icon, SchemaNodeKind::Item)
+                .with_tooltip(tooltip),
         );
     }
 
@@ -146,12 +143,8 @@ fn append_table_node(
     }) {
         let (_, trigger_label) = SchemaSnapshot::split_qualified_name(&trigger.name);
         triggers_group.append_child(
-            SchemaTreeNode::with_kind(
-                trigger_label,
-                &resource_path("zap"),
-                SchemaNodeKind::Item,
-            )
-            .with_tooltip(trigger.sql.clone()),
+            SchemaTreeNode::with_kind(trigger_label, &resource_path("zap"), SchemaNodeKind::Item)
+                .with_tooltip(trigger.sql.clone()),
         );
     }
 
@@ -166,12 +159,8 @@ fn append_table_node(
     }) {
         let (_, index_label) = SchemaSnapshot::split_qualified_name(&index.name);
         indexes_group.append_child(
-            SchemaTreeNode::with_kind(
-                index_label,
-                &resource_path("list"),
-                SchemaNodeKind::Item,
-            )
-            .with_tooltip(index.sql.clone()),
+            SchemaTreeNode::with_kind(index_label, &resource_path("list"), SchemaNodeKind::Item)
+                .with_tooltip(index.sql.clone()),
         );
     }
 
@@ -204,12 +193,8 @@ fn append_view_node(
     }) {
         let (_, trigger_label) = SchemaSnapshot::split_qualified_name(&trigger.name);
         view_node.append_child(
-            SchemaTreeNode::with_kind(
-                trigger_label,
-                &resource_path("zap"),
-                SchemaNodeKind::Item,
-            )
-            .with_tooltip(trigger.sql.clone()),
+            SchemaTreeNode::with_kind(trigger_label, &resource_path("zap"), SchemaNodeKind::Item)
+                .with_tooltip(trigger.sql.clone()),
         );
     }
 
@@ -232,7 +217,9 @@ fn append_object_group(
     {
         let (obj_schema, raw_name) = SchemaSnapshot::split_qualified_name(&object.name);
         if obj_schema == schema_name {
-            if object_type == SchemaObjectType::View || object_type == SchemaObjectType::MaterializedView {
+            if object_type == SchemaObjectType::View
+                || object_type == SchemaObjectType::MaterializedView
+            {
                 append_view_node(snapshot, &group, object, raw_name);
             } else {
                 let kind = if is_browsable_view {
@@ -277,12 +264,8 @@ fn build_enums_group(snapshot: &SchemaSnapshot, schema_filter: Option<&str>) -> 
 
         for value in &custom_type.enum_values {
             enum_node.append_child(
-                SchemaTreeNode::with_kind(
-                    value,
-                    &resource_path("file-text"),
-                    SchemaNodeKind::Item,
-                )
-                .with_tooltip(Some(format!("{}: '{}'", custom_type.name, value))),
+                SchemaTreeNode::with_kind(value, &resource_path("file-text"), SchemaNodeKind::Item)
+                    .with_tooltip(Some(format!("{}: '{}'", custom_type.name, value))),
             );
         }
 
@@ -292,7 +275,10 @@ fn build_enums_group(snapshot: &SchemaSnapshot, schema_filter: Option<&str>) -> 
     enums_group
 }
 
-fn build_other_types_group(snapshot: &SchemaSnapshot, schema_filter: Option<&str>) -> SchemaTreeNode {
+fn build_other_types_group(
+    snapshot: &SchemaSnapshot,
+    schema_filter: Option<&str>,
+) -> SchemaTreeNode {
     let types_group = SchemaTreeNode::new("Types", &resource_path("list-tree"));
 
     for custom_type in snapshot.types.iter().filter(|ty| {
@@ -341,10 +327,18 @@ pub fn build_database_tree(snapshot: &SchemaSnapshot) -> gtk::TreeListModel {
 
         database_node.append_child(tables_group);
         database_node.append_child(views_group);
-        if snapshot.types.iter().any(|t| t.kind == CustomTypeKind::Enum) {
+        if snapshot
+            .types
+            .iter()
+            .any(|t| t.kind == CustomTypeKind::Enum)
+        {
             database_node.append_child(build_enums_group(snapshot, None));
         }
-        if snapshot.types.iter().any(|t| t.kind != CustomTypeKind::Enum) {
+        if snapshot
+            .types
+            .iter()
+            .any(|t| t.kind != CustomTypeKind::Enum)
+        {
             database_node.append_child(build_other_types_group(snapshot, None));
         }
     } else {
@@ -545,7 +539,8 @@ where
                         }
                         row.set_tooltip_text(node.tooltip.as_deref());
 
-                        if let Some(erd_button) = detail.next_sibling().and_downcast::<gtk::Button>()
+                        if let Some(erd_button) =
+                            detail.next_sibling().and_downcast::<gtk::Button>()
                         {
                             erd_button.set_visible(matches!(node.kind, SchemaNodeKind::Database));
                         }

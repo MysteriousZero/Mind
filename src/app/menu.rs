@@ -1,6 +1,6 @@
+use gtk::Application;
 use gtk::gio;
 use gtk::prelude::*;
-use gtk::Application;
 
 fn icon_item(label: &str, action: &str, icon_name: &str) -> gio::MenuItem {
     let item = gio::MenuItem::new(Some(label), Some(action));
@@ -58,7 +58,12 @@ pub fn build_menu_model() -> gio::Menu {
     database_menu.append_section(None, &diagnostics_section);
 
     let maintenance_section = gio::Menu::new();
-    append_icon_item(&maintenance_section, "Analyze", "win.db-analyze", "bar-chart-2");
+    append_icon_item(
+        &maintenance_section,
+        "Analyze",
+        "win.db-analyze",
+        "bar-chart-2",
+    );
     append_icon_item(&maintenance_section, "Vacuum", "win.db-vacuum", "wrench");
     append_icon_item(
         &maintenance_section,
@@ -66,7 +71,12 @@ pub fn build_menu_model() -> gio::Menu {
         "win.db-vacuum-analyze",
         "wand-sparkles",
     );
-    append_icon_item(&maintenance_section, "Reindex", "win.db-reindex", "refresh-cw");
+    append_icon_item(
+        &maintenance_section,
+        "Reindex",
+        "win.db-reindex",
+        "refresh-cw",
+    );
     append_icon_item(
         &maintenance_section,
         "Refresh Materialized View",
@@ -139,8 +149,18 @@ pub fn build_menu_model() -> gio::Menu {
 
     let data_section = gio::Menu::new();
     append_icon_item(&data_section, "Import CSV", "win.db-import-csv", "upload");
-    append_icon_item(&data_section, "Backup Database", "win.db-backup", "download");
-    append_icon_item(&data_section, "Restore Database", "win.db-restore", "rotate-ccw");
+    append_icon_item(
+        &data_section,
+        "Backup Database",
+        "win.db-backup",
+        "download",
+    );
+    append_icon_item(
+        &data_section,
+        "Restore Database",
+        "win.db-restore",
+        "rotate-ccw",
+    );
     database_menu.append_section(None, &data_section);
     append_icon_submenu(&menu, "Database", &database_menu, "database");
 
@@ -159,9 +179,19 @@ pub fn build_menu_model() -> gio::Menu {
         "win.run-all-queries",
         "fast-forward",
     );
-    append_icon_item(&exec_section, "Explain Query", "win.explain-query", "list-tree");
+    append_icon_item(
+        &exec_section,
+        "Explain Query",
+        "win.explain-query",
+        "list-tree",
+    );
     append_icon_item(&exec_section, "Stop", "win.stop-query", "square");
-    append_icon_item(&exec_section, "Format SQL", "win.format-sql", "wand-sparkles");
+    append_icon_item(
+        &exec_section,
+        "Format SQL",
+        "win.format-sql",
+        "wand-sparkles",
+    );
     append_icon_item(&exec_section, "Find", "win.find", "search");
     append_icon_item(&exec_section, "Find and Replace", "win.replace", "replace");
     append_icon_item(

@@ -187,7 +187,12 @@ pub(super) fn install_editor_actions(
         let panel_for_clear = panel.clone();
         let status_for_clear = status.clone();
         panel.set_on_clear_history(move || {
-            clear_history_for_active(&history, &connection_key, &panel_for_clear, &status_for_clear);
+            clear_history_for_active(
+                &history,
+                &connection_key,
+                &panel_for_clear,
+                &status_for_clear,
+            );
         });
     }
     {

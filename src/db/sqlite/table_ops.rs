@@ -37,10 +37,7 @@ impl Database {
         let (editable, read_only_reason) = if !is_table {
             (false, Some("Views are read-only".to_string()))
         } else if pk_columns.is_empty() && !has_rowid {
-            (
-                false,
-                Some("Table has no primary key or rowid".to_string()),
-            )
+            (false, Some("Table has no primary key or rowid".to_string()))
         } else {
             (true, None)
         };
@@ -109,7 +106,8 @@ impl Database {
             self.connection
                 .query_row(&count_sql, [pattern], |row| row.get(0))?
         } else {
-            self.connection.query_row(&count_sql, [], |row| row.get(0))?
+            self.connection
+                .query_row(&count_sql, [], |row| row.get(0))?
         };
 
         let select_cols = if has_rowid {
@@ -234,9 +232,8 @@ impl Database {
         }
 
         let (where_sql, where_values) = build_locator_where(locator, 2)?;
-        let update_sql = format!(
-            "UPDATE \"{escaped_table}\" SET \"{escaped_col}\" = ?1 WHERE {where_sql}"
-        );
+        let update_sql =
+            format!("UPDATE \"{escaped_table}\" SET \"{escaped_col}\" = ?1 WHERE {where_sql}");
 
         let new_sql_value = to_sqlite_value(new_value);
         let mut param_values: Vec<Value> = Vec::with_capacity(1 + where_values.len());
@@ -363,7 +360,10 @@ pub(super) fn build_locator_where(
             }
             Ok((clauses.join(" AND "), values))
         }
-        RowLocator::RowId(id) => Ok((format!("_rowid_ = ?{start_param}"), vec![Value::Integer(*id)])),
+        RowLocator::RowId(id) => Ok((
+            format!("_rowid_ = ?{start_param}"),
+            vec![Value::Integer(*id)],
+        )),
     }
 }
 

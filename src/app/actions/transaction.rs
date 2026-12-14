@@ -170,7 +170,9 @@ pub fn confirm_if_in_transaction(
     let alert = AlertDialog::builder()
         .modal(true)
         .message("Uncommitted transaction")
-        .detail("An active transaction has uncommitted changes. Commit or roll back before continuing?")
+        .detail(
+            "An active transaction has uncommitted changes. Commit or roll back before continuing?",
+        )
         .buttons(["Cancel", "Rollback", "Commit"])
         .cancel_button(0)
         .default_button(0)

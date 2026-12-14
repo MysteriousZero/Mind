@@ -63,8 +63,11 @@ impl DiagnosticsController {
                     it
                 };
 
-                let full_sql = buffer_for_tip
-                    .text(&buffer_for_tip.start_iter(), &buffer_for_tip.end_iter(), false);
+                let full_sql = buffer_for_tip.text(
+                    &buffer_for_tip.start_iter(),
+                    &buffer_for_tip.end_iter(),
+                    false,
+                );
                 let byte_pos = byte_offset_at_char(&full_sql, iter.offset());
                 if let Some(diag) = diags_for_tip
                     .borrow()
@@ -129,7 +132,11 @@ impl DiagnosticsController {
         *self.diagnostics.borrow_mut() = report.diagnostics.clone();
 
         if (self.is_active)(&self.buffer) {
-            emit_cursor_diagnostic(&self.buffer, &report.diagnostics, &self.on_cursor_diagnostic);
+            emit_cursor_diagnostic(
+                &self.buffer,
+                &report.diagnostics,
+                &self.on_cursor_diagnostic,
+            );
         }
 
         if report.valid_statements.is_empty() {
@@ -198,9 +205,9 @@ impl DiagnosticsController {
             .to_string();
 
         let mut merged = self.diagnostics.borrow().clone();
-        let already_present = merged
-            .iter()
-            .any(|existing| existing.start_byte == diag.start_byte && existing.end_byte == diag.end_byte);
+        let already_present = merged.iter().any(|existing| {
+            existing.start_byte == diag.start_byte && existing.end_byte == diag.end_byte
+        });
         if !already_present {
             merged.push(diag);
         }

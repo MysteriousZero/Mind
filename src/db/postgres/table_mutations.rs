@@ -16,7 +16,9 @@ impl PostgresDatabase {
     ) -> DbResult<(Vec<CellValue>, RowLocator)> {
         let (is_table, table_columns) = self.read_relation_info(table_name)?;
         if !is_table {
-            return Err(DbError::InvalidOperation("Views are read-only.".to_string()));
+            return Err(DbError::InvalidOperation(
+                "Views are read-only.".to_string(),
+            ));
         }
         if !table_columns.iter().any(|c| c.name == column_name) {
             return Err(DbError::InvalidOperation(format!(
@@ -51,10 +53,8 @@ impl PostgresDatabase {
 
         self.with_savepoint_or_tx("mind_cell_edit", |client| {
             let pg_params: Vec<PgBindParam<'_>> = bind_vals.iter().map(PgBindParam).collect();
-            let param_refs: Vec<&(dyn ToSql + Sync)> = pg_params
-                .iter()
-                .map(|p| p as &(dyn ToSql + Sync))
-                .collect();
+            let param_refs: Vec<&(dyn ToSql + Sync)> =
+                pg_params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
 
             let returned = client
                 .query(&update_sql, param_refs.as_slice())
@@ -89,7 +89,9 @@ impl PostgresDatabase {
     ) -> DbResult<()> {
         let (is_table, table_columns) = self.read_relation_info(table_name)?;
         if !is_table {
-            return Err(DbError::InvalidOperation("Views are read-only.".to_string()));
+            return Err(DbError::InvalidOperation(
+                "Views are read-only.".to_string(),
+            ));
         }
         for (col_name, _) in values {
             if !table_columns.iter().any(|c| c.name == *col_name) {
@@ -104,7 +106,9 @@ impl PostgresDatabase {
 
         if values.is_empty() {
             let sql = format!("INSERT INTO {qualified} DEFAULT VALUES");
-            client.execute(&sql, &[]).map_err(|err| map_pg_error(&sql, err))?;
+            client
+                .execute(&sql, &[])
+                .map_err(|err| map_pg_error(&sql, err))?;
             return Ok(());
         }
 
@@ -116,12 +120,9 @@ impl PostgresDatabase {
             placeholders.join(", ")
         );
 
-        let pg_params: Vec<PgBindParam<'_>> =
-            values.iter().map(|(_, v)| PgBindParam(v)).collect();
-        let param_refs: Vec<&(dyn ToSql + Sync)> = pg_params
-            .iter()
-            .map(|p| p as &(dyn ToSql + Sync))
-            .collect();
+        let pg_params: Vec<PgBindParam<'_>> = values.iter().map(|(_, v)| PgBindParam(v)).collect();
+        let param_refs: Vec<&(dyn ToSql + Sync)> =
+            pg_params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
         client
             .execute(&sql, param_refs.as_slice())
             .map_err(|err| map_pg_error(&sql, err))?;
@@ -131,7 +132,9 @@ impl PostgresDatabase {
     pub fn delete_table_row(&self, table_name: &str, locator: &RowLocator) -> DbResult<()> {
         let (is_table, _) = self.read_relation_info(table_name)?;
         if !is_table {
-            return Err(DbError::InvalidOperation("Views are read-only.".to_string()));
+            return Err(DbError::InvalidOperation(
+                "Views are read-only.".to_string(),
+            ));
         }
 
         let qualified = quote_pg_qualified(table_name);
@@ -140,10 +143,8 @@ impl PostgresDatabase {
 
         self.with_savepoint_or_tx("mind_row_delete", |client| {
             let pg_params: Vec<PgBindParam<'_>> = where_values.iter().map(PgBindParam).collect();
-            let param_refs: Vec<&(dyn ToSql + Sync)> = pg_params
-                .iter()
-                .map(|p| p as &(dyn ToSql + Sync))
-                .collect();
+            let param_refs: Vec<&(dyn ToSql + Sync)> =
+                pg_params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
             let affected = client
                 .execute(&delete_sql, param_refs.as_slice())
                 .map_err(|err| map_pg_error(&delete_sql, err))?;

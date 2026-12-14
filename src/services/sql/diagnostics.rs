@@ -115,7 +115,12 @@ pub fn expand_error_span(sql: &str, abs_byte_offset: usize) -> (usize, usize) {
     (start, end)
 }
 
-fn make_diagnostic(sql: &str, start_byte: usize, end_byte: usize, message: impl Into<String>) -> SqlDiagnostic {
+fn make_diagnostic(
+    sql: &str,
+    start_byte: usize,
+    end_byte: usize,
+    message: impl Into<String>,
+) -> SqlDiagnostic {
     let start = clamp_to_char_boundary(sql, start_byte);
     let mut end = clamp_to_char_boundary(sql, end_byte.max(start));
     if end == start && start < sql.len() {
@@ -381,7 +386,10 @@ fn check_structural_rules(
                         full_sql,
                         tok.start,
                         tok.end,
-                        format!("Trailing comma before `{}`.", next.text.to_ascii_uppercase()),
+                        format!(
+                            "Trailing comma before `{}`.",
+                            next.text.to_ascii_uppercase()
+                        ),
                     ));
                 }
                 _ => {}
@@ -542,14 +550,22 @@ mod tests {
 
         let comment_report = analyze_sql(SqlDialect::Sqlite, "/* unclosed comment\nSELECT 1;");
         assert_eq!(comment_report.diagnostics.len(), 1);
-        assert!(comment_report.diagnostics[0].message.contains("block comment"));
+        assert!(
+            comment_report.diagnostics[0]
+                .message
+                .contains("block comment")
+        );
     }
 
     #[test]
     fn detects_trailing_commas_and_empty_lists() {
         let comma_report = analyze_sql(SqlDialect::Sqlite, "SELECT id, name, FROM users;");
         assert_eq!(comma_report.diagnostics.len(), 1);
-        assert!(comma_report.diagnostics[0].message.contains("Trailing comma before `FROM`"));
+        assert!(
+            comma_report.diagnostics[0]
+                .message
+                .contains("Trailing comma before `FROM`")
+        );
         assert!(comma_report.valid_statements.is_empty());
 
         let empty_in = analyze_sql(SqlDialect::Sqlite, "SELECT * FROM users WHERE id IN ();");
@@ -559,7 +575,8 @@ mod tests {
 
     #[test]
     fn collects_valid_statements_and_pending_created_tables() {
-        let sql = "CREATE TABLE IF NOT EXISTS widgets (id INTEGER PRIMARY KEY);\nSELECT * FROM widgets;";
+        let sql =
+            "CREATE TABLE IF NOT EXISTS widgets (id INTEGER PRIMARY KEY);\nSELECT * FROM widgets;";
         let report = analyze_sql(SqlDialect::Sqlite, sql);
         assert!(report.diagnostics.is_empty());
         assert_eq!(report.valid_statements.len(), 2);
@@ -590,13 +607,18 @@ SELECT tags[1], tags::text[] FROM items WHERE name = E'it\\'s ok';";
                 .contains("dollar-quoted")
         );
 
-        let unclosed_nested =
-            analyze_sql(SqlDialect::PostgreSql, "/* outer /* inner */ still open\nSELECT 1;");
+        let unclosed_nested = analyze_sql(
+            SqlDialect::PostgreSql,
+            "/* outer /* inner */ still open\nSELECT 1;",
+        );
         assert_eq!(unclosed_nested.diagnostics.len(), 1);
-        assert!(unclosed_nested.diagnostics[0].message.contains("block comment"));
+        assert!(
+            unclosed_nested.diagnostics[0]
+                .message
+                .contains("block comment")
+        );
 
-        let unclosed_bracket =
-            analyze_sql(SqlDialect::PostgreSql, "SELECT tags[1 FROM items;");
+        let unclosed_bracket = analyze_sql(SqlDialect::PostgreSql, "SELECT tags[1 FROM items;");
         assert_eq!(unclosed_bracket.diagnostics.len(), 1);
         assert!(unclosed_bracket.diagnostics[0].message.contains("bracket"));
     }

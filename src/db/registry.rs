@@ -47,15 +47,12 @@ impl DriverRegistry {
     }
 
     pub fn connect(&self, config: &ConnectionConfig) -> DbResult<Box<dyn DatabaseBackend>> {
-        let entry = self
-            .drivers
-            .get(config.driver.as_str())
-            .ok_or_else(|| {
-                DbError::UnsupportedOperation(format!(
-                    "Unsupported database driver '{}'.",
-                    config.driver
-                ))
-            })?;
+        let entry = self.drivers.get(config.driver.as_str()).ok_or_else(|| {
+            DbError::UnsupportedOperation(format!(
+                "Unsupported database driver '{}'.",
+                config.driver
+            ))
+        })?;
         (entry.factory)(config)
     }
 

@@ -1,7 +1,7 @@
 use crate::app::preferences::AppPreferences;
 use crate::app::shortcuts::{
-    SHORTCUT_SPECS, ShortcutCategory, ShortcutSpec, accel_from_key_event,
-    find_duplicate_shortcut, format_accel_display,
+    SHORTCUT_SPECS, ShortcutCategory, ShortcutSpec, accel_from_key_event, find_duplicate_shortcut,
+    format_accel_display,
 };
 use crate::ui::components::icon;
 use gtk::prelude::*;
@@ -197,8 +197,8 @@ impl ShortcutsSettingsSection {
                         row.set_visible(true);
                         continue;
                     }
-                    let key_disp = format_accel_display(&prefs.shortcut_for(spec.id))
-                        .to_ascii_lowercase();
+                    let key_disp =
+                        format_accel_display(&prefs.shortcut_for(spec.id)).to_ascii_lowercase();
                     let matches = spec.title.to_ascii_lowercase().contains(&query)
                         || spec.description.to_ascii_lowercase().contains(&query)
                         || key_disp.contains(&query);

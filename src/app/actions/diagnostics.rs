@@ -67,7 +67,10 @@ fn format_preview_lines(lines: &[String], total: usize) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     if total > MAX_ALERT_PREVIEW_ITEMS {
-        out.push_str(&format!("\n… and {} more.", total - MAX_ALERT_PREVIEW_ITEMS));
+        out.push_str(&format!(
+            "\n… and {} more.",
+            total - MAX_ALERT_PREVIEW_ITEMS
+        ));
     }
     out
 }

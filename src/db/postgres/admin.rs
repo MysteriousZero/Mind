@@ -201,7 +201,10 @@ fn format_admin_summary(kind: InspectionReportKind, rows: &[Vec<CellValue>]) -> 
                         .is_some_and(|c| matches!(c, CellValue::Text(s) if s == "false"))
                 })
                 .count();
-            format!("Lock inspection: {} lock(s) ({waiting} waiting)", rows.len())
+            format!(
+                "Lock inspection: {} lock(s) ({waiting} waiting)",
+                rows.len()
+            )
         }
     }
 }
@@ -213,7 +216,11 @@ impl PostgresDatabase {
         let sql = admin_query_sql(kind);
 
         let stmt = client.prepare(sql).map_err(|err| map_pg_error(sql, err))?;
-        let columns: Vec<String> = stmt.columns().iter().map(|c| c.name().to_string()).collect();
+        let columns: Vec<String> = stmt
+            .columns()
+            .iter()
+            .map(|c| c.name().to_string())
+            .collect();
         let raw_rows = client
             .query(&stmt, &[])
             .map_err(|err| map_pg_error(sql, err))?;
@@ -249,18 +256,20 @@ mod tests {
             admin_query_sql(InspectionReportKind::TableAndIndexSizes)
                 .contains("pg_total_relation_size")
         );
-        assert!(admin_query_sql(InspectionReportKind::ActivityMonitor).contains("pg_stat_activity"));
+        assert!(
+            admin_query_sql(InspectionReportKind::ActivityMonitor).contains("pg_stat_activity")
+        );
         assert!(
             admin_query_sql(InspectionReportKind::IdleInTransaction)
                 .contains("idle in transaction")
         );
         assert!(admin_query_sql(InspectionReportKind::IndexUsage).contains("pg_stat_user_indexes"));
-        assert!(
-            admin_query_sql(InspectionReportKind::UnusedIndexes).contains("s.idx_scan = 0")
-        );
+        assert!(admin_query_sql(InspectionReportKind::UnusedIndexes).contains("s.idx_scan = 0"));
         assert!(
             admin_query_sql(InspectionReportKind::TableScanStats).contains("pg_stat_user_tables")
         );
-        assert!(admin_query_sql(InspectionReportKind::LockAndBlocking).contains("pg_blocking_pids"));
+        assert!(
+            admin_query_sql(InspectionReportKind::LockAndBlocking).contains("pg_blocking_pids")
+        );
     }
 }

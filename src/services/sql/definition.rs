@@ -93,11 +93,7 @@ fn find_quoted_token_at(
                 }
             }
             if cursor >= start && cursor <= i {
-                return Some((
-                    start,
-                    i,
-                    strip_identifier_quotes(dialect, &stmt[start..i]),
-                ));
+                return Some((start, i, strip_identifier_quotes(dialect, &stmt[start..i])));
             }
             continue;
         }
@@ -111,11 +107,7 @@ fn find_quoted_token_at(
                 i += 1;
             }
             if cursor >= start && cursor <= i {
-                return Some((
-                    start,
-                    i,
-                    strip_identifier_quotes(dialect, &stmt[start..i]),
-                ));
+                return Some((start, i, strip_identifier_quotes(dialect, &stmt[start..i])));
             }
             continue;
         }
@@ -125,11 +117,7 @@ fn find_quoted_token_at(
     None
 }
 
-fn extract_qualifier_before(
-    dialect: SqlDialect,
-    stmt: &str,
-    token_start: usize,
-) -> Option<String> {
+fn extract_qualifier_before(dialect: SqlDialect, stmt: &str, token_start: usize) -> Option<String> {
     let before = stmt[..token_start].trim_end();
     if !before.ends_with('.') {
         return None;
@@ -137,9 +125,7 @@ fn extract_qualifier_before(
     let before_dot = before[..before.len() - 1].trim_end();
     let last_ch = before_dot.chars().next_back()?;
 
-    if matches!(last_ch, '"' | '`' | ']')
-        && (dialect == SqlDialect::Sqlite || last_ch == '"')
-    {
+    if matches!(last_ch, '"' | '`' | ']') && (dialect == SqlDialect::Sqlite || last_ch == '"') {
         let open_ch = if last_ch == ']' { '[' } else { last_ch };
         let open_idx = before_dot[..before_dot.len() - last_ch.len_utf8()].rfind(open_ch)?;
         return Some(strip_identifier_quotes(dialect, &before_dot[open_idx..]));
@@ -305,8 +291,10 @@ pub fn resolve_definition(
 
     // Qualified reference: `qualifier.name`
     if let Some(ref qual) = ident.qualifier {
-        if matches!(qual.to_ascii_lowercase().as_str(), "main" | "temp" | "public")
-            && let Some(target) = resolve_table_or_object(&ident.name, &scope, schema)
+        if matches!(
+            qual.to_ascii_lowercase().as_str(),
+            "main" | "temp" | "public"
+        ) && let Some(target) = resolve_table_or_object(&ident.name, &scope, schema)
         {
             return Some(target);
         }
@@ -524,7 +512,8 @@ mod tests {
     #[test]
     fn resolves_postgres_cast_qualified_column_and_ignores_dollar_strings() {
         let schema = sample_schema();
-        let sql = "DO $$ SELECT c.email FROM customers c; $$;\nSELECT c.email::text FROM customers c;";
+        let sql =
+            "DO $$ SELECT c.email FROM customers c; $$;\nSELECT c.email::text FROM customers c;";
         let dollar_pos = sql.find("email").unwrap() + 2;
         assert_eq!(
             resolve_definition(SqlDialect::PostgreSql, sql, dollar_pos, Some(&schema)),

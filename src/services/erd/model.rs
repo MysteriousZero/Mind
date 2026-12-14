@@ -227,7 +227,8 @@ pub fn build_erd_model(snapshot: &SchemaSnapshot) -> ErdModel {
             let Some(first) = group.first() else {
                 continue;
             };
-            let Some(target_table) = table_by_lower.get(&first.referenced_table.to_ascii_lowercase())
+            let Some(target_table) =
+                table_by_lower.get(&first.referenced_table.to_ascii_lowercase())
             else {
                 continue;
             };
@@ -295,8 +296,11 @@ pub fn build_erd_model(snapshot: &SchemaSnapshot) -> ErdModel {
         .into_iter()
         .map(|table| {
             let fk_set = fk_columns_by_table.get(&table.name);
-            let schema_name = has_schemas
-                .then(|| SchemaSnapshot::split_qualified_name(&table.name).0.to_string());
+            let schema_name = has_schemas.then(|| {
+                SchemaSnapshot::split_qualified_name(&table.name)
+                    .0
+                    .to_string()
+            });
             let columns = table
                 .columns
                 .iter()
@@ -319,7 +323,8 @@ pub fn build_erd_model(snapshot: &SchemaSnapshot) -> ErdModel {
                             col.data_type.clone()
                         },
                         is_pk: col.primary_key_position > 0,
-                        is_fk: fk_set.is_some_and(|set| set.contains(&col.name.to_ascii_lowercase())),
+                        is_fk: fk_set
+                            .is_some_and(|set| set.contains(&col.name.to_ascii_lowercase())),
                         not_null: col.not_null,
                         enum_type_name,
                     }
@@ -550,7 +555,10 @@ mod tests {
             Some("public")
         );
         assert_eq!(
-            erd.table("billing.invoices").unwrap().schema_name.as_deref(),
+            erd.table("billing.invoices")
+                .unwrap()
+                .schema_name
+                .as_deref(),
             Some("billing")
         );
 

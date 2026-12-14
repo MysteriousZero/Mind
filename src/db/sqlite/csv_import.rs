@@ -74,7 +74,8 @@ impl Database {
         let started = Instant::now();
         let quoted_table = quote_ident(table_name);
 
-        self.connection.execute_batch("SAVEPOINT mind_csv_import;")?;
+        self.connection
+            .execute_batch("SAVEPOINT mind_csv_import;")?;
 
         let import_result = (|| -> DbResult<usize> {
             if request.create_table {
@@ -99,8 +100,9 @@ impl Database {
                 .iter()
                 .map(|(name, _)| quote_ident(name))
                 .collect();
-            let placeholders: Vec<String> =
-                (1..=request.columns.len()).map(|i| format!("?{i}")).collect();
+            let placeholders: Vec<String> = (1..=request.columns.len())
+                .map(|i| format!("?{i}"))
+                .collect();
             let insert_sql = format!(
                 "INSERT INTO {quoted_table} ({}) VALUES ({})",
                 col_list.join(", "),
@@ -117,10 +119,8 @@ impl Database {
                         request.columns.len()
                     )));
                 }
-                let sqlite_vals: Vec<Value> =
-                    row_values.iter().map(to_sqlite_value).collect();
-                let params: Vec<&dyn ToSql> =
-                    sqlite_vals.iter().map(|v| v as &dyn ToSql).collect();
+                let sqlite_vals: Vec<Value> = row_values.iter().map(to_sqlite_value).collect();
+                let params: Vec<&dyn ToSql> = sqlite_vals.iter().map(|v| v as &dyn ToSql).collect();
                 if let Err(err) = stmt.execute(params.as_slice()) {
                     return Err(DbError::InvalidOperation(format!(
                         "Row {} failed to insert: {err}",

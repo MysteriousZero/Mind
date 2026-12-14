@@ -53,7 +53,8 @@ impl Database {
         let delete_sql = format!("DELETE FROM \"{escaped_table}\" WHERE {where_sql}");
         let param_refs: Vec<&dyn ToSql> = where_values.iter().map(|v| v as &dyn ToSql).collect();
 
-        self.connection.execute_batch("SAVEPOINT mind_row_delete;")?;
+        self.connection
+            .execute_batch("SAVEPOINT mind_row_delete;")?;
         let delete_res = self.connection.execute(&delete_sql, param_refs.as_slice());
         let affected = match delete_res {
             Ok(count) => count,

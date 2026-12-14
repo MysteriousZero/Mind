@@ -195,7 +195,12 @@ impl EditorPanel {
         }
     }
 
-    pub(super) fn go_to_definition_at_iter(&self, buffer: &Buffer, view: &View, iter: &gtk::TextIter) {
+    pub(super) fn go_to_definition_at_iter(
+        &self,
+        buffer: &Buffer,
+        view: &View,
+        iter: &gtk::TextIter,
+    ) {
         let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
         let char_offset = iter.offset().max(0) as usize;
         let byte_offset = text
@@ -255,12 +260,7 @@ impl EditorPanel {
         }
     }
 
-    pub fn reveal_execution_error(
-        &self,
-        buffer: &Buffer,
-        diag: SqlDiagnostic,
-        jump_cursor: bool,
-    ) {
+    pub fn reveal_execution_error(&self, buffer: &Buffer, diag: SqlDiagnostic, jump_cursor: bool) {
         let maybe_tab = self
             .tabs
             .borrow()
@@ -322,10 +322,7 @@ impl EditorPanel {
         *self.on_session_dirty.borrow_mut() = Some(Rc::new(handler));
     }
 
-    pub fn set_on_close_dirty_tab(
-        &self,
-        handler: impl Fn(String, Buffer, Rc<dyn Fn()>) + 'static,
-    ) {
+    pub fn set_on_close_dirty_tab(&self, handler: impl Fn(String, Buffer, Rc<dyn Fn()>) + 'static) {
         *self.on_close_dirty_tab.borrow_mut() = Some(Rc::new(handler));
     }
 

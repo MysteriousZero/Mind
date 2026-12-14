@@ -297,7 +297,11 @@ impl PostgresDatabase {
                         format!("    {}", parts.join(" "))
                     })
                     .collect();
-                obj.sql = Some(format!("CREATE TABLE {} (\n{}\n);", obj.name, cols.join(",\n")));
+                obj.sql = Some(format!(
+                    "CREATE TABLE {} (\n{}\n);",
+                    obj.name,
+                    cols.join(",\n")
+                ));
             } else if obj.object_type == SchemaObjectType::ForeignTable {
                 let cols = foreign_table_cols
                     .get(&obj.name)
@@ -476,11 +480,7 @@ impl PostgresDatabase {
                     SchemaObjectType::Function
                 },
                 table_name: None,
-                detail: Some(if is_procedure {
-                    lang_name
-                } else {
-                    result_type
-                }),
+                detail: Some(if is_procedure { lang_name } else { result_type }),
                 sql: Some(definition_sql.unwrap_or(fallback_sql)),
             });
         }
@@ -642,6 +642,9 @@ mod tests {
             format_qualified_name("analytics", "events"),
             "analytics.events"
         );
-        assert_eq!(quote_pg_qualified("analytics.events"), "\"analytics\".\"events\"");
+        assert_eq!(
+            quote_pg_qualified("analytics.events"),
+            "\"analytics\".\"events\""
+        );
     }
 }

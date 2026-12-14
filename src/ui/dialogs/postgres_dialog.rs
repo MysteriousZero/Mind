@@ -79,8 +79,8 @@ pub(crate) fn sync_keyring_secret(
     let new_user = config.param("user").map(str::trim).unwrap_or("");
     let password = config.param("password").unwrap_or("");
 
-    let endpoint_changed = original_key.is_some_and(|k| k != new_key)
-        || original_user.is_some_and(|u| u != new_user);
+    let endpoint_changed =
+        original_key.is_some_and(|k| k != new_key) || original_user.is_some_and(|u| u != new_user);
     if endpoint_changed
         && let (Some(old_key), Some(old_user)) = (original_key, original_user)
         && !old_user.is_empty()
@@ -207,7 +207,11 @@ impl PostgresForm {
         let remember_check = CheckButton::with_label(remember_label);
         remember_check.set_hexpand(true);
         remember_check.set_sensitive(compact || keyring_available);
-        remember_check.set_active(if compact { true } else { preloaded_from_keyring });
+        remember_check.set_active(if compact {
+            true
+        } else {
+            preloaded_from_keyring
+        });
         if !compact && !keyring_available {
             remember_check.set_tooltip_text(Some(
                 "No D-Bus Secret Service (OS keyring) detected in this session.",
@@ -610,16 +614,10 @@ pub fn show_postgres_connection_dialog(
         })
     };
 
-    let form = PostgresForm::build(
-        &dialog,
-        initial_name,
-        initial.as_ref(),
-        false,
-        {
-            let show = show_feedback.clone();
-            move |msg, is_err| show(msg, is_err)
-        },
-    );
+    let form = PostgresForm::build(&dialog, initial_name, initial.as_ref(), false, {
+        let show = show_feedback.clone();
+        move |msg, is_err| show(msg, is_err)
+    });
     outer.append(&form.widget);
     outer.append(&feedback_label);
 
@@ -669,9 +667,11 @@ pub fn show_postgres_connection_dialog(
 
         save_btn.connect_clicked(move |_| match form.read_inputs() {
             Ok((custom_name, config)) => {
-                if let Err(err) =
-                    form.sync_keyring(custom_name.as_deref(), &config, form.save_connection_checked())
-                {
+                if let Err(err) = form.sync_keyring(
+                    custom_name.as_deref(),
+                    &config,
+                    form.save_connection_checked(),
+                ) {
                     show_feedback(&err, true);
                     return;
                 }

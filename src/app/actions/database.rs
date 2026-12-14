@@ -37,18 +37,33 @@ pub fn sync_execution_actions(
 
     set_enabled("close-database", connected);
     set_enabled("show-erd", connected);
-    set_enabled("db-integrity-check", connected && cap.integrity_check && !running);
-    set_enabled("db-quick-check", connected && cap.integrity_check && !running);
-    set_enabled("db-foreign-key-check", connected && cap.foreign_key_check && !running);
+    set_enabled(
+        "db-integrity-check",
+        connected && cap.integrity_check && !running,
+    );
+    set_enabled(
+        "db-quick-check",
+        connected && cap.integrity_check && !running,
+    );
+    set_enabled(
+        "db-foreign-key-check",
+        connected && cap.foreign_key_check && !running,
+    );
     set_enabled("db-analyze", connected && cap.maintenance && !running);
     set_enabled("db-vacuum", connected && cap.maintenance && !running);
-    set_enabled("db-vacuum-analyze", connected && cap.maintenance && !running);
+    set_enabled(
+        "db-vacuum-analyze",
+        connected && cap.maintenance && !running,
+    );
     set_enabled("db-reindex", connected && cap.maintenance && !running);
     set_enabled(
         "db-refresh-matview",
         connected && cap.materialized_views && !running,
     );
-    set_enabled("db-inspect-size", connected && cap.relation_sizes && !running);
+    set_enabled(
+        "db-inspect-size",
+        connected && cap.relation_sizes && !running,
+    );
     set_enabled(
         "db-inspect-relations",
         connected && cap.relation_sizes && !running,
@@ -82,7 +97,10 @@ pub fn sync_execution_actions(
     set_enabled("db-import-csv", connected && cap.csv_import && !running);
     set_enabled("run-query", connected && !running && has_tabs);
     set_enabled("run-all-queries", connected && !running && has_tabs);
-    set_enabled("explain-query", connected && cap.explain_plan && !running && has_tabs);
+    set_enabled(
+        "explain-query",
+        connected && cap.explain_plan && !running && has_tabs,
+    );
     set_enabled("stop-query", connected && cap.query_cancellation && running);
     set_enabled("format-sql", has_tabs);
     set_enabled("find", has_tabs);
@@ -178,53 +196,48 @@ pub fn install(
                     cfg = cfg.with_param("password", password);
                     let ctx_switch = ctx.clone();
                     let profile_clone = profile.clone();
-                    confirm_if_in_transaction(
-                        &ctx.window,
-                        &ctx.state,
-                        &ctx.status,
-                        move || {
-                            ctx_switch.status.set_text("Connecting to PostgreSQL…");
-                            let registry = ctx_switch.state.driver_registry.clone();
-                            let cfg_thread = cfg.clone();
-                            let (tx, rx) = std::sync::mpsc::channel();
-                            std::thread::spawn(move || {
-                                let _ = tx.send(registry.connect(&cfg_thread));
-                            });
+                    confirm_if_in_transaction(&ctx.window, &ctx.state, &ctx.status, move || {
+                        ctx_switch.status.set_text("Connecting to PostgreSQL…");
+                        let registry = ctx_switch.state.driver_registry.clone();
+                        let cfg_thread = cfg.clone();
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        std::thread::spawn(move || {
+                            let _ = tx.send(registry.connect(&cfg_thread));
+                        });
 
-                            let ctx_done = ctx_switch.clone();
-                            gtk::glib::timeout_add_local(
-                                std::time::Duration::from_millis(25),
-                                move || match rx.try_recv() {
-                                    Ok(Ok(backend)) => {
-                                        ctx_done.activate_backend(
-                                            Some(&profile_clone.name),
-                                            &cfg,
-                                            backend,
-                                        );
-                                        gtk::glib::ControlFlow::Break
-                                    }
-                                    Ok(Err(error)) => {
-                                        ctx_done.status.set_text("Connection failed");
-                                        open_pg(
-                                            &ctx_done,
-                                            Some(profile_clone.key.clone()),
-                                            Some(profile_clone.name.clone()),
-                                            Some(profile_clone.to_connection_config()),
-                                            Some(error.to_string()),
-                                        );
-                                        gtk::glib::ControlFlow::Break
-                                    }
-                                    Err(std::sync::mpsc::TryRecvError::Empty) => {
-                                        gtk::glib::ControlFlow::Continue
-                                    }
-                                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                                        ctx_done.status.set_text("Connection failed");
-                                        gtk::glib::ControlFlow::Break
-                                    }
-                                },
-                            );
-                        },
-                    );
+                        let ctx_done = ctx_switch.clone();
+                        gtk::glib::timeout_add_local(
+                            std::time::Duration::from_millis(25),
+                            move || match rx.try_recv() {
+                                Ok(Ok(backend)) => {
+                                    ctx_done.activate_backend(
+                                        Some(&profile_clone.name),
+                                        &cfg,
+                                        backend,
+                                    );
+                                    gtk::glib::ControlFlow::Break
+                                }
+                                Ok(Err(error)) => {
+                                    ctx_done.status.set_text("Connection failed");
+                                    open_pg(
+                                        &ctx_done,
+                                        Some(profile_clone.key.clone()),
+                                        Some(profile_clone.name.clone()),
+                                        Some(profile_clone.to_connection_config()),
+                                        Some(error.to_string()),
+                                    );
+                                    gtk::glib::ControlFlow::Break
+                                }
+                                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                                    gtk::glib::ControlFlow::Continue
+                                }
+                                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                    ctx_done.status.set_text("Connection failed");
+                                    gtk::glib::ControlFlow::Break
+                                }
+                            },
+                        );
+                    });
                     return;
                 }
 
@@ -262,9 +275,13 @@ pub fn install(
             } else {
                 let ctx_save = ctx_for_edit.clone();
                 let original_key = profile.key.clone();
-                show_sqlite_profile_dialog(&ctx_for_edit.window, profile.clone(), move |name, cfg| {
-                    ctx_save.save_profile(Some(&original_key), name, &cfg);
-                });
+                show_sqlite_profile_dialog(
+                    &ctx_for_edit.window,
+                    profile.clone(),
+                    move |name, cfg| {
+                        ctx_save.save_profile(Some(&original_key), name, &cfg);
+                    },
+                );
             }
         });
     }

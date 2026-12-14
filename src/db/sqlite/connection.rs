@@ -73,8 +73,10 @@ impl Database {
     pub fn execute_with_params(&self, sql: &str, params: &[CellValue]) -> DbResult<QueryResult> {
         let mut statement = self.connection.prepare(sql)?;
         let sqlite_values: Vec<Value> = params.iter().map(to_sqlite_value).collect();
-        let param_refs: Vec<&dyn rusqlite::ToSql> =
-            sqlite_values.iter().map(|v| v as &dyn rusqlite::ToSql).collect();
+        let param_refs: Vec<&dyn rusqlite::ToSql> = sqlite_values
+            .iter()
+            .map(|v| v as &dyn rusqlite::ToSql)
+            .collect();
         collect_statement_result(&mut statement, param_refs.as_slice())
     }
 
@@ -95,7 +97,10 @@ impl Database {
                 offset: Some(off),
             } => DbError::SqlInput {
                 message,
-                offset: Some(off.saturating_sub(added_prefix).saturating_add(skipped_prefix)),
+                offset: Some(
+                    off.saturating_sub(added_prefix)
+                        .saturating_add(skipped_prefix),
+                ),
             },
             other => other,
         };
@@ -105,8 +110,10 @@ impl Database {
             .prepare(&explain_sql)
             .map_err(|e| map_err(DbError::from(e)))?;
         let sqlite_values: Vec<Value> = params.iter().map(to_sqlite_value).collect();
-        let param_refs: Vec<&dyn rusqlite::ToSql> =
-            sqlite_values.iter().map(|v| v as &dyn rusqlite::ToSql).collect();
+        let param_refs: Vec<&dyn rusqlite::ToSql> = sqlite_values
+            .iter()
+            .map(|v| v as &dyn rusqlite::ToSql)
+            .collect();
         let mut rows_iter = statement
             .query(param_refs.as_slice())
             .map_err(|e| map_err(DbError::from(e)))?;
@@ -261,7 +268,10 @@ mod tests {
         let result = db
             .execute("SELECT id, name, weight, data, NULL AS empty_col FROM items;")
             .expect("select row");
-        assert_eq!(result.columns, vec!["id", "name", "weight", "data", "empty_col"]);
+        assert_eq!(
+            result.columns,
+            vec!["id", "name", "weight", "data", "empty_col"]
+        );
         assert_eq!(
             result.rows,
             vec![vec![
@@ -343,7 +353,10 @@ mod tests {
             .explain_query_plan("SELECT id FROM users WHERE email = 'a@b.c'")
             .expect("explain query plan");
         assert!(!plan.is_empty());
-        assert!(plan.iter().any(|row| row.detail.contains("idx_users_email")));
+        assert!(
+            plan.iter()
+                .any(|row| row.detail.contains("idx_users_email"))
+        );
 
         let err = db
             .explain_query_plan("SELECT * FORM users")

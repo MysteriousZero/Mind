@@ -53,11 +53,7 @@ pub(super) fn apply_view_preferences(view: &View, prefs: &AppPreferences) {
     view.set_auto_indent(prefs.auto_indent);
 }
 
-pub(super) fn floating_action_button(
-    icon_name: &str,
-    tooltip: &str,
-    action_name: &str,
-) -> Button {
+pub(super) fn floating_action_button(icon_name: &str, tooltip: &str, action_name: &str) -> Button {
     let button = Button::new();
     button.set_child(Some(&icon::image(icon_name)));
     button.set_tooltip_text(Some(tooltip));

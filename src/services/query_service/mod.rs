@@ -120,7 +120,8 @@ pub(self) fn deliver_response(
             (entry.callback)(response);
         }
         if let Some(in_tx) = in_tx_update {
-            let listener = TX_LISTENERS.with(|listeners| listeners.borrow().get(&session_id).cloned());
+            let listener =
+                TX_LISTENERS.with(|listeners| listeners.borrow().get(&session_id).cloned());
             if let Some(cb) = listener {
                 cb(in_tx);
             }
@@ -268,12 +269,8 @@ impl DbSession {
         self.explain_query_plan_with_params(sql, Vec::new(), on_done);
     }
 
-    pub fn explain_query_plan_with_params<F>(
-        &self,
-        sql: String,
-        params: Vec<CellValue>,
-        on_done: F,
-    ) where
+    pub fn explain_query_plan_with_params<F>(&self, sql: String, params: Vec<CellValue>, on_done: F)
+    where
         F: FnOnce(DbResult<ExplainOutcome>) + 'static,
     {
         self.dispatch(

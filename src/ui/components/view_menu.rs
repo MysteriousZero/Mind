@@ -1,7 +1,5 @@
 use gtk::prelude::*;
-use gtk::{
-    Align, Box as GtkBox, Button, Label, Orientation, Separator, Switch, ToggleButton,
-};
+use gtk::{Align, Box as GtkBox, Button, Label, Orientation, Separator, Switch, ToggleButton};
 use std::cell::RefCell;
 use std::rc::Rc;
 

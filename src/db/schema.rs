@@ -78,7 +78,10 @@ mod tests {
 
     #[test]
     fn splits_qualified_names_without_splitting_argument_types() {
-        assert_eq!(SchemaSnapshot::split_qualified_name("users"), ("public", "users"));
+        assert_eq!(
+            SchemaSnapshot::split_qualified_name("users"),
+            ("public", "users")
+        );
         assert_eq!(
             SchemaSnapshot::split_qualified_name("analytics.events"),
             ("analytics", "events")

@@ -75,10 +75,7 @@ impl ResultsPanel {
         *self.on_reset_browse.borrow_mut() = Some(Rc::new(handler));
     }
 
-    pub fn set_on_edit_cell(
-        &self,
-        handler: impl Fn(u32, RowLocator, String, CellValue) + 'static,
-    ) {
+    pub fn set_on_edit_cell(&self, handler: impl Fn(u32, RowLocator, String, CellValue) + 'static) {
         *self.on_edit_cell.borrow_mut() = Some(Rc::new(handler));
     }
 
@@ -184,7 +181,8 @@ impl ResultsPanel {
                         callback(row_idx, locator, col, val);
                     }
                 },
-            ) as Rc<dyn Fn(u32, RowLocator, String, CellValue)>)
+            )
+                as Rc<dyn Fn(u32, RowLocator, String, CellValue)>)
         } else {
             None
         };
@@ -222,7 +220,13 @@ impl ResultsPanel {
             on_edit_error,
         };
 
-        self.set_table_result(&page.result, Some(table_name), active_sort, true, edit_config);
+        self.set_table_result(
+            &page.result,
+            Some(table_name),
+            active_sort,
+            true,
+            edit_config,
+        );
 
         let returned = page.result.rows.len();
         let total_rows = page.total_rows;
@@ -241,7 +245,9 @@ impl ResultsPanel {
         self.pagination_box.set_visible(true);
 
         let message = match &page.read_only_reason {
-            Some(reason) => format!("Browsing \"{table_name}\": {total_rows} total row(s). {reason}"),
+            Some(reason) => {
+                format!("Browsing \"{table_name}\": {total_rows} total row(s). {reason}")
+            }
             None => format!("Browsing \"{table_name}\": {total_rows} total row(s)."),
         };
         self.messages_buffer.set_text(&message);
@@ -256,12 +262,7 @@ impl ResultsPanel {
         self.root.set_visible(true);
     }
 
-    pub fn show_explain_plan(
-        &self,
-        sql: &str,
-        analysis: &ExplainPlanAnalysis,
-        duration_ms: u64,
-    ) {
+    pub fn show_explain_plan(&self, sql: &str, analysis: &ExplainPlanAnalysis, duration_ms: u64) {
         self.pagination_box.set_visible(false);
         while let Some(child) = self.plan_container.first_child() {
             self.plan_container.remove(&child);
@@ -305,7 +306,8 @@ impl ResultsPanel {
         while let Some(child) = self.plan_container.first_child() {
             self.plan_container.remove(&child);
         }
-        self.plan_container.append(&explain_view::build_placeholder());
+        self.plan_container
+            .append(&explain_view::build_placeholder());
         self.page_label.set_text("");
         self.pagination_box.set_visible(false);
         self.browse_bar.set_visible(false);

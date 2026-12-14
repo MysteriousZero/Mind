@@ -129,7 +129,9 @@ impl PostgresDatabase {
         let kind_row = client
             .query_opt(kind_sql, &[&schema_name, &rel_name])
             .map_err(|err| map_pg_error(kind_sql, err))?
-            .ok_or_else(|| DbError::InvalidOperation(format!("Relation not found: {table_name}")))?;
+            .ok_or_else(|| {
+                DbError::InvalidOperation(format!("Relation not found: {table_name}"))
+            })?;
         let relkind: String = kind_row.get(0);
 
         let col_sql = "
@@ -223,7 +225,12 @@ impl PostgresDatabase {
             filter_params.push(CellValue::Text(format!("%{search}%")));
             let search_clauses: Vec<String> = table_columns
                 .iter()
-                .map(|col| format!("CAST({} AS TEXT) ILIKE ${param_idx}", quote_pg_ident(&col.name)))
+                .map(|col| {
+                    format!(
+                        "CAST({} AS TEXT) ILIKE ${param_idx}",
+                        quote_pg_ident(&col.name)
+                    )
+                })
                 .collect();
             where_parts.push(format!("({})", search_clauses.join(" OR ")));
         }
@@ -293,13 +300,15 @@ impl PostgresDatabase {
         let stmt = client
             .prepare(&data_sql)
             .map_err(|err| map_pg_error(&data_sql, err))?;
-        let cols: Vec<String> = stmt.columns().iter().map(|c| c.name().to_string()).collect();
+        let cols: Vec<String> = stmt
+            .columns()
+            .iter()
+            .map(|c| c.name().to_string())
+            .collect();
 
         let pg_params: Vec<PgBindParam<'_>> = all_params.iter().map(PgBindParam).collect();
-        let param_refs: Vec<&(dyn ToSql + Sync)> = pg_params
-            .iter()
-            .map(|p| p as &(dyn ToSql + Sync))
-            .collect();
+        let param_refs: Vec<&(dyn ToSql + Sync)> =
+            pg_params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
 
         let raw_rows = client
             .query(&stmt, param_refs.as_slice())

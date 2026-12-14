@@ -86,8 +86,10 @@ pub fn install(
             let editor_choice = editor.clone();
             let results_choice = results.clone();
 
-            alert.choose(Some(&win), None::<&gtk::gio::Cancellable>, move |choice| {
-                match choice {
+            alert.choose(
+                Some(&win),
+                None::<&gtk::gio::Cancellable>,
+                move |choice| match choice {
                     Ok(1) => {
                         close_tab();
                         flush_editor_session(&state_choice, &editor_choice);
@@ -140,8 +142,8 @@ pub fn install(
                         );
                     }
                     _ => {}
-                }
-            });
+                },
+            );
         });
     }
 }

@@ -139,7 +139,10 @@ fn search_matching_items(
     Ok((unlocked, locked))
 }
 
-fn unlock_items(conn: &gio::DBusConnection, items: Vec<ObjectPath>) -> Result<Vec<ObjectPath>, String> {
+fn unlock_items(
+    conn: &gio::DBusConnection,
+    items: Vec<ObjectPath>,
+) -> Result<Vec<ObjectPath>, String> {
     if items.is_empty() {
         return Ok(Vec::new());
     }
@@ -176,8 +179,10 @@ pub fn lookup_password(connection_key: &str, user: &str) -> Result<Option<String
         return Ok(None);
     };
 
-    let get_params =
-        glib::Variant::tuple_from_iter([vec![first_item.clone()].to_variant(), session.path.to_variant()]);
+    let get_params = glib::Variant::tuple_from_iter([
+        vec![first_item.clone()].to_variant(),
+        session.path.to_variant(),
+    ]);
     let reply = conn
         .call_sync(
             Some(SECRETS_BUS_NAME),

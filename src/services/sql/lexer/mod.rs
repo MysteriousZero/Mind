@@ -197,7 +197,9 @@ pub(super) fn next_lexeme(dialect: SqlDialect, sql: &str, start: usize) -> RawLe
 
 fn is_cursor_blocked_in_lexeme(lexeme: &RawLexeme, cursor: usize) -> bool {
     match lexeme.kind {
-        RawLexemeKind::LineComment => cursor >= lexeme.body_start.saturating_sub(1) && cursor <= lexeme.end,
+        RawLexemeKind::LineComment => {
+            cursor >= lexeme.body_start.saturating_sub(1) && cursor <= lexeme.end
+        }
         RawLexemeKind::BlockComment | RawLexemeKind::StringLiteral => {
             cursor >= lexeme.body_start && (cursor < lexeme.end || !lexeme.closed)
         }
@@ -325,16 +327,19 @@ pub fn statement_span_at_offset(
     }
 
     // 2. Cursor is in leading whitespace on the same line as a statement start.
-    if let Some(span) = spans
-        .iter()
-        .find(|s| s.trimmed_start >= line_start && s.trimmed_start <= line_end && cursor_byte <= s.trimmed_start)
-    {
+    if let Some(span) = spans.iter().find(|s| {
+        s.trimmed_start >= line_start
+            && s.trimmed_start <= line_end
+            && cursor_byte <= s.trimmed_start
+    }) {
         return Some(*span);
     }
 
     // 3. Cursor is in trailing whitespace on the same line after a statement ends.
     if let Some(span) = spans.iter().rev().find(|s| {
-        s.end_with_semi >= line_start && s.end_with_semi <= line_end && s.end_with_semi <= cursor_byte
+        s.end_with_semi >= line_start
+            && s.end_with_semi <= line_end
+            && s.end_with_semi <= cursor_byte
     }) {
         return Some(*span);
     }
@@ -343,11 +348,7 @@ pub fn statement_span_at_offset(
 }
 
 #[cfg(test)]
-pub fn statement_at_offset(
-    dialect: SqlDialect,
-    input: &str,
-    cursor_byte: usize,
-) -> Option<&str> {
+pub fn statement_at_offset(dialect: SqlDialect, input: &str, cursor_byte: usize) -> Option<&str> {
     statement_span_at_offset(dialect, input, cursor_byte)
         .map(|span| &input[span.trimmed_start..span.end_no_semi])
 }
@@ -461,10 +462,22 @@ mod tests {
     fn finds_statement_anywhere_on_the_same_line() {
         let sql = "  SELECT 1;   \nSELECT 'a;b';\n\nSELECT 3;\n";
 
-        assert_eq!(statement_at_offset(SqlDialect::Sqlite, sql, 0), Some("SELECT 1"));
-        assert_eq!(statement_at_offset(SqlDialect::Sqlite, sql, 6), Some("SELECT 1"));
-        assert_eq!(statement_at_offset(SqlDialect::Sqlite, sql, 11), Some("SELECT 1"));
-        assert_eq!(statement_at_offset(SqlDialect::Sqlite, sql, 14), Some("SELECT 1"));
+        assert_eq!(
+            statement_at_offset(SqlDialect::Sqlite, sql, 0),
+            Some("SELECT 1")
+        );
+        assert_eq!(
+            statement_at_offset(SqlDialect::Sqlite, sql, 6),
+            Some("SELECT 1")
+        );
+        assert_eq!(
+            statement_at_offset(SqlDialect::Sqlite, sql, 11),
+            Some("SELECT 1")
+        );
+        assert_eq!(
+            statement_at_offset(SqlDialect::Sqlite, sql, 14),
+            Some("SELECT 1")
+        );
 
         let line2_start = sql.find("SELECT 'a;b'").unwrap();
         assert_eq!(
@@ -473,7 +486,10 @@ mod tests {
         );
 
         let blank_line = sql.find("\n\n").unwrap() + 1;
-        assert_eq!(statement_at_offset(SqlDialect::Sqlite, sql, blank_line), None);
+        assert_eq!(
+            statement_at_offset(SqlDialect::Sqlite, sql, blank_line),
+            None
+        );
     }
 
     #[test]
@@ -530,8 +546,7 @@ SELECT $1::int;";
             statement_at_offset(SqlDialect::PostgreSql, sql, inside_body),
             Some(stmts[1])
         );
-        let (_, _, blocked) =
-            active_statement_at_cursor(SqlDialect::PostgreSql, sql, inside_body);
+        let (_, _, blocked) = active_statement_at_cursor(SqlDialect::PostgreSql, sql, inside_body);
         assert!(blocked);
     }
 

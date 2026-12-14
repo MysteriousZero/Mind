@@ -14,7 +14,7 @@ use gtk::graphene;
 use gtk::prelude::*;
 use gtk::{
     Box as GtkBox, ColumnView, ColumnViewColumn, ColumnViewSorter, CustomSorter, Entry,
-    EventControllerKey, GestureClick, Label, ListItem, Orientation, Ordering, ScrolledWindow,
+    EventControllerKey, GestureClick, Label, ListItem, Ordering, Orientation, ScrolledWindow,
     SignalListItemFactory, SingleSelection, SortType, Stack,
 };
 use std::cell::{Cell, RefCell};
@@ -53,12 +53,7 @@ impl ResultsGridHandle {
         (self.delete_selected)();
     }
 
-    pub fn update_row(
-        &self,
-        row_index: u32,
-        values: Vec<CellValue>,
-        locator: Option<RowLocator>,
-    ) {
+    pub fn update_row(&self, row_index: u32, values: Vec<CellValue>, locator: Option<RowLocator>) {
         (self.cancel_active_edit)();
         {
             let mut locators = self.row_locators.borrow_mut();
@@ -137,12 +132,8 @@ pub fn build(
     view.set_hexpand(true);
     view.set_vexpand(true);
 
-    let edit_controller = InlineEditController::new(
-        &container,
-        &view,
-        on_edit,
-        on_edit_error.clone(),
-    );
+    let edit_controller =
+        InlineEditController::new(&container, &view, on_edit, on_edit_error.clone());
 
     {
         let popover_destroy = popover.clone();
@@ -401,9 +392,7 @@ pub fn build(
             let Some(primary_col) = sorter.primary_sort_column() else {
                 return;
             };
-            let Some((col_name, _)) = column_widgets
-                .iter()
-                .find(|(_, col)| col == &primary_col)
+            let Some((col_name, _)) = column_widgets.iter().find(|(_, col)| col == &primary_col)
             else {
                 return;
             };

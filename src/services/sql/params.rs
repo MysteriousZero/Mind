@@ -227,7 +227,10 @@ pub fn extract_statement_parameters(sql: &str) -> Vec<SqlParamSpec> {
                     }
                     if end > i + 1 {
                         let token = &sql[i..end];
-                        if !specs.iter().any(|s| matches!(&s.kind, ParamKind::Named(name) if name == token)) {
+                        if !specs
+                            .iter()
+                            .any(|s| matches!(&s.kind, ParamKind::Named(name) if name == token))
+                        {
                             let index = next_index;
                             next_index += 1;
                             specs.push(SqlParamSpec {
@@ -256,7 +259,10 @@ pub fn extract_statement_parameters(sql: &str) -> Vec<SqlParamSpec> {
                 }
                 if end > i + 1 {
                     let token = &sql[i..end];
-                    if !specs.iter().any(|s| matches!(&s.kind, ParamKind::Named(name) if name == token)) {
+                    if !specs
+                        .iter()
+                        .any(|s| matches!(&s.kind, ParamKind::Named(name) if name == token))
+                    {
                         let index = next_index;
                         next_index += 1;
                         specs.push(SqlParamSpec {
@@ -304,9 +310,8 @@ pub fn parse_bind_value(
             let trimmed = raw.trim();
             if !trimmed.is_empty() {
                 let unsigned = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-                let has_leading_zero = unsigned.len() > 1
-                    && unsigned.starts_with('0')
-                    && !unsigned.starts_with("0.");
+                let has_leading_zero =
+                    unsigned.len() > 1 && unsigned.starts_with('0') && !unsigned.starts_with("0.");
                 if !has_leading_zero {
                     if let Ok(i) = trimmed.parse::<i64>() {
                         return Ok(CellValue::Integer(i));

@@ -161,13 +161,7 @@ pub fn compute_layout(model: &ErdModel) -> ErdGraphLayout {
         let mut active = HashSet::new();
         let mut done = HashSet::new();
         for &name in &connected_tables {
-            assign_layer(
-                name,
-                &parents,
-                &mut active,
-                &mut done,
-                &mut layer_of,
-            );
+            assign_layer(name, &parents, &mut active, &mut done, &mut layer_of);
         }
     }
 

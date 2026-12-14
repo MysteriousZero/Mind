@@ -23,7 +23,11 @@ pub fn discover_scheme_presets() -> Vec<CustomTheme> {
     }
 
     let mgr = StyleSchemeManager::new();
-    let mut ids: Vec<String> = mgr.scheme_ids().into_iter().map(|s| s.to_string()).collect();
+    let mut ids: Vec<String> = mgr
+        .scheme_ids()
+        .into_iter()
+        .map(|s| s.to_string())
+        .collect();
     ids.sort();
 
     let mut visited = HashSet::new();
@@ -250,7 +254,10 @@ mod tests {
 
     #[test]
     fn cleans_paired_scheme_names_and_derives_palette_colors() {
-        assert_eq!(clean_pair_name("Solarized Light", "Solarized Dark"), "Solarized");
+        assert_eq!(
+            clean_pair_name("Solarized Light", "Solarized Dark"),
+            "Solarized"
+        );
         assert_eq!(clean_pair_name("Cobalt Light", "Cobalt"), "Cobalt");
         assert_eq!(clean_pair_name("Kate", "Kate Dark"), "Kate");
         assert_eq!(clean_pair_name("Tango", "Oblivion"), "Tango / Oblivion");

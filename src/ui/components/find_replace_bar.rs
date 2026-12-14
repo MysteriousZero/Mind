@@ -28,7 +28,12 @@ pub struct FindReplaceBar {
     active_target: Rc<RefCell<Option<(Buffer, View, SearchContext)>>>,
 }
 
-pub fn format_match_status(query_empty: bool, regex_err: Option<&str>, count: i32, pos: i32) -> (String, bool) {
+pub fn format_match_status(
+    query_empty: bool,
+    regex_err: Option<&str>,
+    count: i32,
+    pos: i32,
+) -> (String, bool) {
     if query_empty {
         return (String::new(), false);
     }
@@ -252,7 +257,8 @@ impl FindReplaceBar {
         }
         {
             let bar = self.clone();
-            self.replace_btn.connect_clicked(move |_| bar.replace_current());
+            self.replace_btn
+                .connect_clicked(move |_| bar.replace_current());
         }
         {
             let bar = self.clone();

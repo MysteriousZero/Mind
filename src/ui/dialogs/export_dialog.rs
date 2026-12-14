@@ -105,10 +105,7 @@ pub fn show_export_dialog(
 fn write_export_file(path: &PathBuf, payload: &str, row_count: usize, status: &Label) {
     match fs::write(path, payload) {
         Ok(()) => {
-            let name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("file");
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
             status.set_text(&format!("Exported {row_count} row(s) to {name}"));
         }
         Err(error) => {

@@ -204,43 +204,43 @@ pub(super) fn install_mutations(
                 Some(&win_for_alert),
                 None::<&gtk::gio::Cancellable>,
                 move |choice| {
-                if choice != Ok(1) {
-                    return;
-                }
-                let session_borrow = session.borrow();
-                let Some(db_session) = session_borrow.as_ref() else {
-                    status.set_text("No database connected.");
-                    return;
-                };
-
-                let caps = db_session.capabilities();
-                busy.set(true);
-                sync_execution_actions(&win, Some(caps), true, has_tabs.get());
-                status.set_text(&format!("Deleting row from {table_name}…"));
-
-                let busy_done = busy.clone();
-                let has_tabs_done = has_tabs.clone();
-                let win_done = win.clone();
-                let status_done = status.clone();
-                let reload_done = reload.clone();
-                let step_back_page =
-                    offset >= page_size && offset + 1 >= total_rows;
-
-                db_session.delete_table_row(table_name.clone(), locator, move |outcome| {
-                    busy_done.set(false);
-                    sync_execution_actions(&win_done, Some(caps), false, has_tabs_done.get());
-
-                    match outcome {
-                        Ok(()) => {
-                            status_done.set_text(&format!("Deleted row from {table_name}"));
-                            reload_done(step_back_page);
-                        }
-                        Err(err) => {
-                            status_done.set_text(&format!("Delete failed: {err}"));
-                        }
+                    if choice != Ok(1) {
+                        return;
                     }
-                });
-            });
+                    let session_borrow = session.borrow();
+                    let Some(db_session) = session_borrow.as_ref() else {
+                        status.set_text("No database connected.");
+                        return;
+                    };
+
+                    let caps = db_session.capabilities();
+                    busy.set(true);
+                    sync_execution_actions(&win, Some(caps), true, has_tabs.get());
+                    status.set_text(&format!("Deleting row from {table_name}…"));
+
+                    let busy_done = busy.clone();
+                    let has_tabs_done = has_tabs.clone();
+                    let win_done = win.clone();
+                    let status_done = status.clone();
+                    let reload_done = reload.clone();
+                    let step_back_page = offset >= page_size && offset + 1 >= total_rows;
+
+                    db_session.delete_table_row(table_name.clone(), locator, move |outcome| {
+                        busy_done.set(false);
+                        sync_execution_actions(&win_done, Some(caps), false, has_tabs_done.get());
+
+                        match outcome {
+                            Ok(()) => {
+                                status_done.set_text(&format!("Deleted row from {table_name}"));
+                                reload_done(step_back_page);
+                            }
+                            Err(err) => {
+                                status_done.set_text(&format!("Delete failed: {err}"));
+                            }
+                        }
+                    });
+                },
+            );
         });
     }
 

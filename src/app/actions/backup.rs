@@ -400,7 +400,14 @@ pub fn install(
     schema_panel: &SchemaBrowserPanel,
 ) {
     install_backup_action(window, state, status, results_panel);
-    install_restore_action(window, state, status, editor_panel, results_panel, schema_panel);
+    install_restore_action(
+        window,
+        state,
+        status,
+        editor_panel,
+        results_panel,
+        schema_panel,
+    );
 }
 
 #[cfg(test)]

@@ -204,7 +204,12 @@ mod tests {
 
         // Saving empty list clears that connection's tabs without affecting others.
         store.save_tabs("/tmp/a.db", &[]).expect("clear tabs a");
-        assert!(store.load_tabs("/tmp/a.db").expect("load a empty").is_empty());
+        assert!(
+            store
+                .load_tabs("/tmp/a.db")
+                .expect("load a empty")
+                .is_empty()
+        );
         assert_eq!(store.load_tabs("/tmp/b.db").expect("load b").len(), 1);
     }
 

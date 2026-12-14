@@ -158,8 +158,9 @@ pub fn show_connect_dialog(
     sqlite_file_row.append(&browse_btn);
     sqlite_file_row.append(&create_btn);
 
-    let sqlite_selection_label =
-        Label::new(Some("Choose an existing database file or create a new one."));
+    let sqlite_selection_label = Label::new(Some(
+        "Choose an existing database file or create a new one.",
+    ));
     sqlite_selection_label.add_css_class("dim-label");
     sqlite_selection_label.add_css_class("caption");
     sqlite_selection_label.set_xalign(0.0);

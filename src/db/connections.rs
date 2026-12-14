@@ -121,9 +121,7 @@ impl ConnectionStore {
         custom_name: Option<&str>,
     ) -> DbResult<ConnectionProfile> {
         let key = config.connection_key();
-        let explicit_name = custom_name
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
+        let explicit_name = custom_name.map(str::trim).filter(|s| !s.is_empty());
         let insert_name = explicit_name
             .map(str::to_string)
             .unwrap_or_else(|| config.display_name());
@@ -140,11 +138,19 @@ impl ConnectionStore {
                 config_text = excluded.config_text,
                 last_opened_at = datetime('now', 'localtime')
             ",
-            params![key, insert_name, key, config.driver, config_text, explicit_name],
+            params![
+                key,
+                insert_name,
+                key,
+                config.driver,
+                config_text,
+                explicit_name
+            ],
         )?;
 
-        self.get_connection(&key)?
-            .ok_or_else(|| crate::db::error::DbError::InvalidOperation("Failed to load saved connection.".into()))
+        self.get_connection(&key)?.ok_or_else(|| {
+            crate::db::error::DbError::InvalidOperation("Failed to load saved connection.".into())
+        })
     }
 
     pub fn save_profile(
@@ -201,8 +207,9 @@ impl ConnectionStore {
         )?;
         tx.commit()?;
 
-        self.get_connection(&new_key)?
-            .ok_or_else(|| crate::db::error::DbError::InvalidOperation("Failed to save connection profile.".into()))
+        self.get_connection(&new_key)?.ok_or_else(|| {
+            crate::db::error::DbError::InvalidOperation("Failed to save connection profile.".into())
+        })
     }
 
     pub fn get_connection(&self, key: &str) -> DbResult<Option<ConnectionProfile>> {
@@ -246,10 +253,8 @@ impl ConnectionStore {
     }
 
     pub fn remove_connection(&self, key: &str) -> DbResult<()> {
-        self.connection.execute(
-            "DELETE FROM saved_connections WHERE key = ?1",
-            params![key],
-        )?;
+        self.connection
+            .execute("DELETE FROM saved_connections WHERE key = ?1", params![key])?;
         Ok(())
     }
 }
@@ -284,9 +289,7 @@ mod tests {
             .record_sqlite_opened(Path::new("/tmp/beta.db"))
             .expect("record beta");
 
-        store
-            .set_pinned("/tmp/alpha.db", true)
-            .expect("pin alpha");
+        store.set_pinned("/tmp/alpha.db", true).expect("pin alpha");
 
         // Re-opening should preserve pin flag and promote alpha cleanly.
         store
@@ -348,6 +351,11 @@ mod tests {
         assert_eq!(updated.key, "postgres://db.internal:5433/shop");
         assert_eq!(updated.name, "Prod Analytics");
         assert!(updated.pinned);
-        assert!(store.get_connection(&reopened.key).expect("old gone").is_none());
+        assert!(
+            store
+                .get_connection(&reopened.key)
+                .expect("old gone")
+                .is_none()
+        );
     }
 }

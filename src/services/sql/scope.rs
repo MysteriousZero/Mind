@@ -115,7 +115,10 @@ pub fn extract_statement_scope(tokens: &[SqlToken], typing_token_start: usize) -
                         j += 1;
                     }
                     while j < tokens.len() {
-                        if let Some(SqlToken::Word { text: cte, start: cte_start }) = tokens.get(j)
+                        if let Some(SqlToken::Word {
+                            text: cte,
+                            start: cte_start,
+                        }) = tokens.get(j)
                             && matches!(tokens.get(j + 1), Some(SqlToken::Word { text: kw, .. }) if kw.eq_ignore_ascii_case("AS"))
                             && matches!(tokens.get(j + 2), Some(SqlToken::LParen(_)))
                         {
@@ -221,7 +224,10 @@ mod tests {
             Some("billing.invoices")
         );
         assert_eq!(scope.aliases.get("u").map(String::as_str), Some("users"));
-        assert_eq!(scope.aliases.get("l").map(String::as_str), Some("audit.logs"));
+        assert_eq!(
+            scope.aliases.get("l").map(String::as_str),
+            Some("audit.logs")
+        );
         assert!(scope.tables.contains(&"billing.invoices".to_string()));
         assert!(scope.tables.contains(&"users".to_string()));
         assert!(scope.tables.contains(&"audit.logs".to_string()));

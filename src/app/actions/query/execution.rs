@@ -12,9 +12,7 @@ use crate::app::actions::query_feedback::{
     display_single_result, format_duration_ms, report_execution_error,
     statement_at_cursor_with_offset,
 };
-use crate::app::actions::query_params::{
-    ParamCache, resolve_batch_params, resolve_single_params,
-};
+use crate::app::actions::query_params::{ParamCache, resolve_batch_params, resolve_single_params};
 use crate::app::state::AppState;
 use crate::db::error::DbError;
 use crate::db::schema::SchemaSnapshot;
@@ -546,9 +544,8 @@ pub(super) fn install_execution_actions(
                                 }
                                 Err(DbError::Cancelled) => {
                                     let dur = format_duration_ms(wall_ms);
-                                    panel_done.show_message(&format!(
-                                        "Explain cancelled after {dur}."
-                                    ));
+                                    panel_done
+                                        .show_message(&format!("Explain cancelled after {dur}."));
                                     status_done.set_text(&format!("Explain cancelled ({dur})"));
                                 }
                                 Err(error) => {

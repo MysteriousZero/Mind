@@ -119,7 +119,9 @@ impl ThemeManager {
                 if signal_name != Some("SettingChanged") {
                     return None;
                 }
-                let params = values.get(3).and_then(|v| v.get::<gtk::glib::Variant>().ok())?;
+                let params = values
+                    .get(3)
+                    .and_then(|v| v.get::<gtk::glib::Variant>().ok())?;
                 if params.n_children() >= 2
                     && let (Some(ns), Some(key)) = (
                         params.child_value(0).get::<String>(),

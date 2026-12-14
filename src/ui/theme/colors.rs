@@ -321,7 +321,10 @@ impl CustomTheme {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         {
-            return Err(format!("Theme id '{}' contains invalid characters.", self.id));
+            return Err(format!(
+                "Theme id '{}' contains invalid characters.",
+                self.id
+            ));
         }
         self.name = self.name.trim().to_string();
         if self.name.is_empty() {
@@ -521,7 +524,9 @@ fg = "#F8FAFC"
         let parsed_dual = CustomTheme::from_toml_str(dual).expect("parse dual");
         assert_eq!(parsed_dual.variant_kind, ThemeVariantKind::Both);
         assert_eq!(
-            parsed_dual.palette_for(false).and_then(|p| p.accent.as_deref()),
+            parsed_dual
+                .palette_for(false)
+                .and_then(|p| p.accent.as_deref()),
             Some("#1a73e8")
         );
         assert_eq!(
@@ -562,9 +567,7 @@ fg = "#FAFAF9"
     #[test]
     fn rejects_invalid_hex_and_skips_corrupt_theme_files() {
         for bad in ["#fff", "red", "#12345z", "123456", "#1234567", ""] {
-            let raw = format!(
-                "id = \"user-x\"\nname = \"Bad\"\n[light]\naccent = \"{bad}\"\n"
-            );
+            let raw = format!("id = \"user-x\"\nname = \"Bad\"\n[light]\naccent = \"{bad}\"\n");
             assert!(
                 CustomTheme::from_toml_str(&raw).is_err(),
                 "expected '{bad}' to be rejected"

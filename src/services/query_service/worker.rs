@@ -212,12 +212,13 @@ pub(super) fn spawn_worker(
                         params,
                     } => {
                         let started = Instant::now();
-                        let outcome = database
-                            .explain_query_plan_with_params(&sql, &params)
-                            .map(|rows| ExplainOutcome {
-                                rows,
-                                duration_ms: started.elapsed().as_millis() as u64,
-                            });
+                        let outcome =
+                            database
+                                .explain_query_plan_with_params(&sql, &params)
+                                .map(|rows| ExplainOutcome {
+                                    rows,
+                                    duration_ms: started.elapsed().as_millis() as u64,
+                                });
                         let in_tx = database.in_transaction();
                         worker_tx_flag.store(in_tx, Ordering::SeqCst);
                         deliver_response(
@@ -366,7 +367,10 @@ pub(super) fn spawn_worker(
                             Some(in_tx),
                         );
                     }
-                    WorkerTask::ImportCsv { request_id, request } => {
+                    WorkerTask::ImportCsv {
+                        request_id,
+                        request,
+                    } => {
                         let outcome = database.import_csv(&request);
                         let in_tx = database.in_transaction();
                         worker_tx_flag.store(in_tx, Ordering::SeqCst);

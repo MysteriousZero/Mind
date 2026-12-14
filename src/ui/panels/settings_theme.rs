@@ -1,8 +1,8 @@
 use crate::app::preferences::{AppPreferences, DEFAULT_THEME_ID};
 use crate::ui::components::icon;
 use crate::ui::theme::{
-    ColorVar, CustomTheme, ThemeManager, ThemeSnapshot, ThemeVariantKind,
-    colors::is_dark_hex, contrast_warnings, generate_theme_id,
+    ColorVar, CustomTheme, ThemeManager, ThemeSnapshot, ThemeVariantKind, colors::is_dark_hex,
+    contrast_warnings, generate_theme_id,
 };
 use gtk::gio;
 use gtk::prelude::*;
@@ -214,7 +214,9 @@ impl AppearanceSettingsSection {
         customize_scheme_btn.set_child(Some(&icon::sized_image("copy", 13)));
         customize_scheme_btn.add_css_class("flat");
         customize_scheme_btn.set_valign(Align::Center);
-        customize_scheme_btn.set_tooltip_text(Some("Duplicate active SQL scheme preset into a custom theme"));
+        customize_scheme_btn.set_tooltip_text(Some(
+            "Duplicate active SQL scheme preset into a custom theme",
+        ));
         customize_scheme_btn.set_visible(false);
 
         let create_theme_btn = Button::new();
@@ -536,7 +538,8 @@ impl AppearanceSettingsSection {
                     let mut draft = draft_theme.borrow_mut();
                     if draft.variant_kind != ThemeVariantKind::Both {
                         draft.variant_kind = ThemeVariantKind::Both;
-                        if draft.light.is_none() && draft.dark.is_none()
+                        if draft.light.is_none()
+                            && draft.dark.is_none()
                             && let Some(single) = draft.single.clone()
                         {
                             if draft.single_dark {
@@ -577,7 +580,11 @@ impl AppearanceSettingsSection {
                         let copied = draft.palette_for(source_dark).cloned().unwrap_or_default();
                         draft.variant_kind = ThemeVariantKind::Single;
                         draft.single_dark = source_dark;
-                        if draft.single.as_ref().is_none_or(|p| p.is_css_empty() && p.editor_scheme.is_none()) {
+                        if draft
+                            .single
+                            .as_ref()
+                            .is_none_or(|p| p.is_css_empty() && p.editor_scheme.is_none())
+                        {
                             draft.single = Some(copied);
                         }
                     }
@@ -683,9 +690,7 @@ impl AppearanceSettingsSection {
                 reset_var_btn.connect_clicked(move |_| {
                     {
                         let mut draft = draft_theme.borrow_mut();
-                        let _ = draft
-                            .editing_palette_mut(editing_dark.get())
-                            .set(var, None);
+                        let _ = draft.editing_palette_mut(editing_dark.get()).set(var, None);
                         if draft.variant_kind == ThemeVariantKind::Single
                             && let Some(bg_hex) = draft
                                 .single
@@ -787,9 +792,7 @@ impl AppearanceSettingsSection {
             let open_builder = open_builder.clone();
             customize_scheme_btn.connect_clicked(move |_| {
                 let active_id = active_id_state.borrow().clone();
-                let copy = theme_mgr
-                    .borrow_mut()
-                    .duplicate_theme(Some(&active_id));
+                let copy = theme_mgr.borrow_mut().duplicate_theme(Some(&active_id));
                 open_builder(copy, "Create Theme");
             });
         }
@@ -854,7 +857,10 @@ impl AppearanceSettingsSection {
                                 feedback.set_visible(true);
                                 return;
                             };
-                            match theme_mgr.borrow_mut().import_theme_from_str(&contents, true) {
+                            match theme_mgr
+                                .borrow_mut()
+                                .import_theme_from_str(&contents, true)
+                            {
                                 Ok(imported) => {
                                     feedback.set_visible(false);
                                     emit_theme_id(imported.id);
@@ -1074,59 +1080,61 @@ impl AppearanceSettingsSection {
             let single_mode_notice = single_mode_notice.clone();
             let rebuild_themes_list = rebuild_themes_list.clone();
 
-            Rc::new(move |prefs: &AppPreferences, snapshot: Option<&ThemeSnapshot>| {
-                suppress.set(true);
-                if let Some(snap) = snapshot {
-                    *scheme_presets_cache.borrow_mut() = snap.scheme_presets.clone();
-                    *themes_cache.borrow_mut() = snap.themes.clone();
-                    *active_id_state.borrow_mut() = snap.active_theme_id.clone();
-                    single_mode_notice.set_visible(snap.single_variant_active);
-                } else {
-                    *active_id_state.borrow_mut() = prefs.theme_id.clone();
-                }
+            Rc::new(
+                move |prefs: &AppPreferences, snapshot: Option<&ThemeSnapshot>| {
+                    suppress.set(true);
+                    if let Some(snap) = snapshot {
+                        *scheme_presets_cache.borrow_mut() = snap.scheme_presets.clone();
+                        *themes_cache.borrow_mut() = snap.themes.clone();
+                        *active_id_state.borrow_mut() = snap.active_theme_id.clone();
+                        single_mode_notice.set_visible(snap.single_variant_active);
+                    } else {
+                        *active_id_state.borrow_mut() = prefs.theme_id.clone();
+                    }
 
-                let presets = scheme_presets_cache.borrow();
-                let themes = themes_cache.borrow();
-                let mut labels: Vec<String> =
-                    Vec::with_capacity(1 + presets.len() + themes.len());
-                labels.push("Default".to_string());
-                for p in presets.iter() {
-                    let tag = match p.variant_kind {
-                        ThemeVariantKind::Both => "SQL Scheme · Light & Dark",
-                        ThemeVariantKind::Single => "SQL Scheme · Single",
+                    let presets = scheme_presets_cache.borrow();
+                    let themes = themes_cache.borrow();
+                    let mut labels: Vec<String> =
+                        Vec::with_capacity(1 + presets.len() + themes.len());
+                    labels.push("Default".to_string());
+                    for p in presets.iter() {
+                        let tag = match p.variant_kind {
+                            ThemeVariantKind::Both => "SQL Scheme · Light & Dark",
+                            ThemeVariantKind::Single => "SQL Scheme · Single",
+                        };
+                        labels.push(format!("{} ({tag})", p.name));
+                    }
+                    for t in themes.iter() {
+                        let tag = match t.variant_kind {
+                            ThemeVariantKind::Both => "Light & Dark",
+                            ThemeVariantKind::Single => "Single",
+                        };
+                        labels.push(format!("{} ({tag})", t.name));
+                    }
+                    let str_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+                    theme_model.splice(0, theme_model.n_items(), &str_refs);
+
+                    let active_id = active_id_state.borrow().clone();
+                    let is_builtin_scheme = presets.iter().any(|p| p.id == active_id);
+                    customize_scheme_btn.set_visible(is_builtin_scheme);
+
+                    let selected_idx = if active_id == DEFAULT_THEME_ID {
+                        0
+                    } else if let Some(idx) = presets.iter().position(|p| p.id == active_id) {
+                        (idx + 1) as u32
+                    } else if let Some(idx) = themes.iter().position(|t| t.id == active_id) {
+                        (1 + presets.len() + idx) as u32
+                    } else {
+                        0
                     };
-                    labels.push(format!("{} ({tag})", p.name));
-                }
-                for t in themes.iter() {
-                    let tag = match t.variant_kind {
-                        ThemeVariantKind::Both => "Light & Dark",
-                        ThemeVariantKind::Single => "Single",
-                    };
-                    labels.push(format!("{} ({tag})", t.name));
-                }
-                let str_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
-                theme_model.splice(0, theme_model.n_items(), &str_refs);
+                    theme_dropdown.set_selected(selected_idx);
+                    drop(presets);
+                    drop(themes);
 
-                let active_id = active_id_state.borrow().clone();
-                let is_builtin_scheme = presets.iter().any(|p| p.id == active_id);
-                customize_scheme_btn.set_visible(is_builtin_scheme);
-
-                let selected_idx = if active_id == DEFAULT_THEME_ID {
-                    0
-                } else if let Some(idx) = presets.iter().position(|p| p.id == active_id) {
-                    (idx + 1) as u32
-                } else if let Some(idx) = themes.iter().position(|t| t.id == active_id) {
-                    (1 + presets.len() + idx) as u32
-                } else {
-                    0
-                };
-                theme_dropdown.set_selected(selected_idx);
-                drop(presets);
-                drop(themes);
-
-                rebuild_themes_list();
-                suppress.set(false);
-            })
+                    rebuild_themes_list();
+                    suppress.set(false);
+                },
+            )
         };
 
         sync_fn(initial_prefs, Some(&snapshot_init));

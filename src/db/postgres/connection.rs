@@ -67,10 +67,7 @@ impl ToSql for PgBindParam<'_> {
 struct PgCell(CellValue);
 
 impl<'a> FromSql<'a> for PgCell {
-    fn from_sql(
-        ty: &Type,
-        raw: &'a [u8],
-    ) -> Result<Self, Box<dyn StdError + Sync + Send>> {
+    fn from_sql(ty: &Type, raw: &'a [u8]) -> Result<Self, Box<dyn StdError + Sync + Send>> {
         let val = match *ty {
             Type::BOOL => {
                 let b = <bool as FromSql>::from_sql(ty, raw)?;
@@ -108,8 +105,22 @@ impl<'a> FromSql<'a> for PgCell {
 fn format_uuid_bytes(b: &[u8]) -> String {
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
-        b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]
+        b[0],
+        b[1],
+        b[2],
+        b[3],
+        b[4],
+        b[5],
+        b[6],
+        b[7],
+        b[8],
+        b[9],
+        b[10],
+        b[11],
+        b[12],
+        b[13],
+        b[14],
+        b[15]
     )
 }
 
@@ -162,13 +173,21 @@ pub(super) fn map_pg_error(sql: &str, err: postgres::Error) -> DbError {
 pub(super) fn build_postgres_config(config: &ConnectionConfig) -> DbResult<Config> {
     let mut pg = Config::new();
 
-    if let Some(host) = config.param("host").map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(host) = config
+        .param("host")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         pg.host(host);
     } else {
         pg.host("localhost");
     }
 
-    if let Some(port_str) = config.param("port").map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(port_str) = config
+        .param("port")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let port = port_str.parse::<u16>().map_err(|_| {
             DbError::InvalidOperation(format!("Invalid PostgreSQL port: '{port_str}'."))
         })?;
@@ -301,9 +320,7 @@ fn update_tx_state_from_sql(flag: &AtomicBool, sql: &str) {
     } else if clean.eq_ignore_ascii_case("COMMIT") || clean.eq_ignore_ascii_case("END") {
         flag.store(false, Ordering::SeqCst);
     } else if clean.eq_ignore_ascii_case("ROLLBACK")
-        && !words
-            .next()
-            .is_some_and(|w| w.eq_ignore_ascii_case("TO"))
+        && !words.next().is_some_and(|w| w.eq_ignore_ascii_case("TO"))
     {
         flag.store(false, Ordering::SeqCst);
     }
@@ -400,12 +417,8 @@ impl PostgresDatabase {
                 match msg {
                     SimpleQueryMessage::Row(row) => {
                         if columns.is_none() {
-                            columns = Some(
-                                row.columns()
-                                    .iter()
-                                    .map(|c| c.name().to_string())
-                                    .collect(),
-                            );
+                            columns =
+                                Some(row.columns().iter().map(|c| c.name().to_string()).collect());
                         }
                         let mut cells = Vec::with_capacity(row.len());
                         for idx in 0..row.len() {
@@ -444,10 +457,8 @@ impl PostgresDatabase {
 
         let stmt = client.prepare(sql).map_err(|err| map_pg_error(sql, err))?;
         let pg_params: Vec<PgBindParam<'_>> = params.iter().map(PgBindParam).collect();
-        let param_refs: Vec<&(dyn ToSql + Sync)> = pg_params
-            .iter()
-            .map(|p| p as &(dyn ToSql + Sync))
-            .collect();
+        let param_refs: Vec<&(dyn ToSql + Sync)> =
+            pg_params.iter().map(|p| p as &(dyn ToSql + Sync)).collect();
 
         let res = if stmt.columns().is_empty() {
             let affected = client
@@ -459,7 +470,11 @@ impl PostgresDatabase {
                 affected_rows: Some(affected as usize),
             })
         } else {
-            let cols: Vec<String> = stmt.columns().iter().map(|c| c.name().to_string()).collect();
+            let cols: Vec<String> = stmt
+                .columns()
+                .iter()
+                .map(|c| c.name().to_string())
+                .collect();
             let raw_rows = client
                 .query(&stmt, param_refs.as_slice())
                 .map_err(|err| map_pg_error(sql, err))?;
@@ -510,7 +525,9 @@ impl PostgresDatabase {
             }
 
             if use_savepoint
-                && client.batch_execute("SAVEPOINT mind_validate_stmt;").is_err()
+                && client
+                    .batch_execute("SAVEPOINT mind_validate_stmt;")
+                    .is_err()
             {
                 // If the user's open transaction is already aborted (25P02), skip further
                 // server validation until COMMIT/ROLLBACK instead of disturbing transaction state.
@@ -568,7 +585,8 @@ mod tests {
             "        Hash Cond: (orders.customer_id = customers.id)".to_string(),
             "        ->  Seq Scan on orders  (cost=0.00..8.00 rows=20 width=20)".to_string(),
             "        ->  Hash  (cost=1.05..1.05 rows=5 width=24)".to_string(),
-            "              ->  Seq Scan on customers  (cost=0.00..1.05 rows=5 width=24)".to_string(),
+            "              ->  Seq Scan on customers  (cost=0.00..1.05 rows=5 width=24)"
+                .to_string(),
         ];
 
         let tree = parse_postgres_explain_lines(&lines);

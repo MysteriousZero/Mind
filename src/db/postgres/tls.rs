@@ -70,7 +70,11 @@ impl PgSslMode {
     }
 
     pub fn from_config(config: &ConnectionConfig) -> DbResult<Self> {
-        match config.param("sslmode").map(str::trim).filter(|s| !s.is_empty()) {
+        match config
+            .param("sslmode")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             Some(raw) => Self::from_param(raw),
             None => Ok(Self::default()),
         }
@@ -351,9 +355,15 @@ mod tests {
 
     #[test]
     fn parses_all_ssl_modes_and_rejects_unknown_mode() {
-        assert_eq!(PgSslMode::from_param("disable").unwrap(), PgSslMode::Disable);
+        assert_eq!(
+            PgSslMode::from_param("disable").unwrap(),
+            PgSslMode::Disable
+        );
         assert_eq!(PgSslMode::from_param("PREFER").unwrap(), PgSslMode::Prefer);
-        assert_eq!(PgSslMode::from_param("require").unwrap(), PgSslMode::Require);
+        assert_eq!(
+            PgSslMode::from_param("require").unwrap(),
+            PgSslMode::Require
+        );
         assert_eq!(
             PgSslMode::from_param("verify-ca").unwrap(),
             PgSslMode::VerifyCa

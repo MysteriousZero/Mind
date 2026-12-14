@@ -8,9 +8,9 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{
-    Box as GtkBox, EventControllerFocus, EventControllerKey, GestureClick, Image, Label,
-    ListItem, ListScrollFlags, ListView, Orientation, PolicyType, Popover, PositionType,
-    PropagationPhase, ScrolledWindow, SignalListItemFactory, SingleSelection, TextWindowType,
+    Box as GtkBox, EventControllerFocus, EventControllerKey, GestureClick, Image, Label, ListItem,
+    ListScrollFlags, ListView, Orientation, PolicyType, Popover, PositionType, PropagationPhase,
+    ScrolledWindow, SignalListItemFactory, SingleSelection, TextWindowType,
 };
 use sourceview5::{Buffer, View};
 use std::cell::{Cell, RefCell};
@@ -105,7 +105,8 @@ pub fn attach(
             return;
         };
 
-        let paintable = icon::from_resource(&icon::resource_path(completion_icon_name(&completion)));
+        let paintable =
+            icon::from_resource(&icon::resource_path(completion_icon_name(&completion)));
         img.set_paintable(Some(&paintable));
         label.set_text(&completion.label);
         detail.set_text(&completion.detail);
@@ -200,14 +201,8 @@ pub fn attach(
             list_view.scroll_to(0, ListScrollFlags::NONE, None);
 
             let loc = view.iter_location(&cursor_iter);
-            let (wx, wy) =
-                view.buffer_to_window_coords(TextWindowType::Widget, loc.x(), loc.y());
-            popover.set_pointing_to(Some(&gdk::Rectangle::new(
-                wx,
-                wy,
-                1,
-                loc.height().max(16),
-            )));
+            let (wx, wy) = view.buffer_to_window_coords(TextWindowType::Widget, loc.x(), loc.y());
+            popover.set_pointing_to(Some(&gdk::Rectangle::new(wx, wy, 1, loc.height().max(16))));
 
             if !popover.is_visible() {
                 popover.popup();
@@ -302,8 +297,7 @@ pub fn attach(
             let ctrl = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
             let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
 
-            if (ctrl && !alt && key == gdk::Key::space)
-                || (alt && !ctrl && key == gdk::Key::slash)
+            if (ctrl && !alt && key == gdk::Key::space) || (alt && !ctrl && key == gdk::Key::slash)
             {
                 refresh_popup(true);
                 return glib::Propagation::Stop;
@@ -365,10 +359,7 @@ pub fn attach(
                     popover.popdown();
                     glib::Propagation::Stop
                 }
-                gdk::Key::Left
-                | gdk::Key::Right
-                | gdk::Key::Home
-                | gdk::Key::End => {
+                gdk::Key::Left | gdk::Key::Right | gdk::Key::Home | gdk::Key::End => {
                     popover.popdown();
                     glib::Propagation::Proceed
                 }

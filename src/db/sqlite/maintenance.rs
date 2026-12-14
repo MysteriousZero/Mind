@@ -27,14 +27,12 @@ impl Database {
     pub fn run_maintenance(&self, op: &MaintenanceOperation) -> DbResult<MaintenanceReport> {
         let started = Instant::now();
         let sql = match op {
-            MaintenanceOperation::Analyze { target } => match target
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                Some(tbl) => format!("ANALYZE {};", quote_sqlite_ident(tbl)),
-                None => "ANALYZE;".to_string(),
-            },
+            MaintenanceOperation::Analyze { target } => {
+                match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    Some(tbl) => format!("ANALYZE {};", quote_sqlite_ident(tbl)),
+                    None => "ANALYZE;".to_string(),
+                }
+            }
             MaintenanceOperation::Vacuum { target } => {
                 if self.in_transaction() {
                     return Err(DbError::InvalidOperation(
@@ -61,11 +59,7 @@ impl Database {
                             .to_string(),
                     ));
                 }
-                match target
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
+                match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                     Some(tbl) => format!("VACUUM; ANALYZE {};", quote_sqlite_ident(tbl)),
                     None => "VACUUM; ANALYZE;".to_string(),
                 }
@@ -79,11 +73,7 @@ impl Database {
                         "SQLite does not support REINDEX CONCURRENTLY.".to_string(),
                     ));
                 }
-                match target
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                {
+                match target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                     Some(tbl) => format!("REINDEX {};", quote_sqlite_ident(tbl)),
                     None => "REINDEX;".to_string(),
                 }

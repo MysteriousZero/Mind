@@ -216,8 +216,9 @@ impl ResultsHistoryTabs {
         clear_list_box(&self.saved_list);
 
         if queries.is_empty() {
-            self.saved_list
-                .append(&empty_list_row("No saved queries yet. Press Ctrl+S to save one."));
+            self.saved_list.append(&empty_list_row(
+                "No saved queries yet. Press Ctrl+S to save one.",
+            ));
             return;
         }
 

@@ -257,7 +257,14 @@ mod tests {
             .record_history("/tmp/a.db", "Query 1", "SELECT 1;", "ok", "1 row(s)", 4)
             .expect("record a");
         store
-            .record_history("/tmp/b.db", "Query 2", "SELECT 2;", "error", "syntax error", 1)
+            .record_history(
+                "/tmp/b.db",
+                "Query 2",
+                "SELECT 2;",
+                "error",
+                "syntax error",
+                1,
+            )
             .expect("record b");
 
         let a_entries = store.list_history(Some("/tmp/a.db"), 50).expect("list a");
@@ -289,7 +296,11 @@ mod tests {
     fn saves_lists_and_deletes_saved_queries() {
         let store = HistoryStore::open_in_memory().expect("open memory store");
         let saved = store
-            .save_query("/tmp/a.db", "Active users", "SELECT * FROM users WHERE active = 1;")
+            .save_query(
+                "/tmp/a.db",
+                "Active users",
+                "SELECT * FROM users WHERE active = 1;",
+            )
             .expect("save query");
 
         let list = store

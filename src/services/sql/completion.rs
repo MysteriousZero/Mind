@@ -56,7 +56,10 @@ fn extract_cursor_target(
 
     let mut prefix_start = len;
     while prefix_start > 0 {
-        let prev_char = stmt_before_cursor[..prefix_start].chars().next_back().unwrap();
+        let prev_char = stmt_before_cursor[..prefix_start]
+            .chars()
+            .next_back()
+            .unwrap();
         if is_ident_char(prev_char) {
             prefix_start -= prev_char.len_utf8();
         } else {
@@ -71,12 +74,11 @@ fn extract_cursor_target(
         let before_dot = stmt_before_cursor[..dot_pos].trim_end();
 
         if let Some(q_char) = before_dot.chars().next_back() {
-            if matches!(q_char, '"' | '`' | ']')
-                && (dialect == SqlDialect::Sqlite || q_char == '"')
+            if matches!(q_char, '"' | '`' | ']') && (dialect == SqlDialect::Sqlite || q_char == '"')
             {
                 let open_char = if q_char == ']' { '[' } else { q_char };
-                if let Some(open_idx) = before_dot[..before_dot.len() - q_char.len_utf8()]
-                    .rfind(open_char)
+                if let Some(open_idx) =
+                    before_dot[..before_dot.len() - q_char.len_utf8()].rfind(open_char)
                 {
                     let qual = strip_identifier_quotes(dialect, &before_dot[open_idx..]);
                     return (Some(qual), prefix, open_idx);
@@ -218,7 +220,13 @@ fn format_column_detail(col: &ColumnMetadata, table_label: Option<&str>) -> Stri
     }
 }
 
-fn push_keywords(candidates: &mut Vec<CompletionItem>, keywords: &[&str], prefix: &str, base: i32, detail: &str) {
+fn push_keywords(
+    candidates: &mut Vec<CompletionItem>,
+    keywords: &[&str],
+    prefix: &str,
+    base: i32,
+    detail: &str,
+) {
     for kw in keywords {
         if let Some(score) = match_score(kw, prefix) {
             candidates.push(CompletionItem {
@@ -294,7 +302,10 @@ pub fn suggest_completions(
 
     if let Some(snapshot) = schema {
         for table in &snapshot.tables {
-            table_lookup.insert(table.name.to_ascii_lowercase(), table.columns.iter().collect());
+            table_lookup.insert(
+                table.name.to_ascii_lowercase(),
+                table.columns.iter().collect(),
+            );
             if seen_objects.insert(table.name.to_ascii_lowercase()) {
                 table_kinds.push((table.name.clone(), CompletionKind::Table));
             }
@@ -553,9 +564,11 @@ pub fn suggest_completions(
 
     let mut items: Vec<CompletionItem> = best_by_key.into_values().collect();
     items.sort_by(|a, b| {
-        b.score
-            .cmp(&a.score)
-            .then_with(|| a.label.to_ascii_lowercase().cmp(&b.label.to_ascii_lowercase()))
+        b.score.cmp(&a.score).then_with(|| {
+            a.label
+                .to_ascii_lowercase()
+                .cmp(&b.label.to_ascii_lowercase())
+        })
     });
     items.truncate(MAX_COMPLETION_ITEMS);
 
@@ -661,7 +674,11 @@ mod tests {
         let res = suggest_completions(SqlDialect::Sqlite, sql, cursor, Some(&schema));
         let labels: Vec<&str> = res.items.iter().map(|i| i.label.as_str()).collect();
         assert_eq!(labels, vec!["email", "id"]);
-        assert!(res.items.iter().any(|i| i.label == "id" && i.is_primary_key));
+        assert!(
+            res.items
+                .iter()
+                .any(|i| i.label == "id" && i.is_primary_key)
+        );
     }
 
     #[test]
@@ -671,7 +688,11 @@ mod tests {
         let res = suggest_completions(SqlDialect::Sqlite, sql, sql.len(), Some(&schema));
         assert_eq!(res.items[0].label, "total_cents");
         assert_eq!(res.items[0].kind, CompletionKind::Column);
-        assert!(res.items.iter().any(|i| i.label == "TOTAL" && i.kind == CompletionKind::Function));
+        assert!(
+            res.items
+                .iter()
+                .any(|i| i.label == "TOTAL" && i.kind == CompletionKind::Function)
+        );
     }
 
     #[test]
@@ -757,12 +778,7 @@ mod tests {
                 .any(|i| i.label == "JSONB_BUILD_OBJECT" && i.kind == CompletionKind::Function)
         );
 
-        let sqlite_kw = suggest_completions(
-            SqlDialect::Sqlite,
-            "pra",
-            "pra".len(),
-            Some(&schema),
-        );
+        let sqlite_kw = suggest_completions(SqlDialect::Sqlite, "pra", "pra".len(), Some(&schema));
         assert!(
             sqlite_kw
                 .items
@@ -770,12 +786,8 @@ mod tests {
                 .any(|i| i.label == "PRAGMA" && i.kind == CompletionKind::Keyword)
         );
 
-        let pg_no_pragma = suggest_completions(
-            SqlDialect::PostgreSql,
-            "pra",
-            "pra".len(),
-            Some(&schema),
-        );
+        let pg_no_pragma =
+            suggest_completions(SqlDialect::PostgreSql, "pra", "pra".len(), Some(&schema));
         assert!(pg_no_pragma.items.iter().all(|i| i.label != "PRAGMA"));
     }
 
@@ -819,8 +831,12 @@ mod tests {
 
         let alias_sql = "SELECT i.inv FROM billing.invoices AS i;";
         let alias_cursor = alias_sql.find("inv").unwrap() + 3;
-        let alias_res =
-            suggest_completions(SqlDialect::PostgreSql, alias_sql, alias_cursor, Some(&schema));
+        let alias_res = suggest_completions(
+            SqlDialect::PostgreSql,
+            alias_sql,
+            alias_cursor,
+            Some(&schema),
+        );
         assert!(
             alias_res
                 .items
@@ -829,8 +845,12 @@ mod tests {
         );
 
         let cast_sql = "SELECT id::ord";
-        let cast_res =
-            suggest_completions(SqlDialect::PostgreSql, cast_sql, cast_sql.len(), Some(&schema));
+        let cast_res = suggest_completions(
+            SqlDialect::PostgreSql,
+            cast_sql,
+            cast_sql.len(),
+            Some(&schema),
+        );
         assert_eq!(cast_res.items[0].label, "order_status");
         assert_eq!(cast_res.items[0].kind, CompletionKind::Type);
 

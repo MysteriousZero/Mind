@@ -148,7 +148,12 @@ pub const SQLITE_FUNCTIONS: &[FunctionDef] = &[
     fn_def!("MIN", "MIN(expr)", "MIN()", 1),
     fn_def!("MAX", "MAX(expr)", "MAX()", 1),
     fn_def!("TOTAL", "TOTAL(expr)", "TOTAL()", 1),
-    fn_def!("GROUP_CONCAT", "GROUP_CONCAT(expr, sep)", "GROUP_CONCAT()", 1),
+    fn_def!(
+        "GROUP_CONCAT",
+        "GROUP_CONCAT(expr, sep)",
+        "GROUP_CONCAT()",
+        1
+    ),
     fn_def!("COALESCE", "COALESCE(a, b, ...)", "COALESCE()", 1),
     fn_def!("IFNULL", "IFNULL(expr, fallback)", "IFNULL()", 1),
     fn_def!("NULLIF", "NULLIF(a, b)", "NULLIF()", 1),
@@ -175,14 +180,29 @@ pub const SQLITE_FUNCTIONS: &[FunctionDef] = &[
     fn_def!("DATETIME", "DATETIME(timestring, ...)", "DATETIME()", 1),
     fn_def!("JULIANDAY", "JULIANDAY(timestring, ...)", "JULIANDAY()", 1),
     fn_def!("UNIXEPOCH", "UNIXEPOCH(timestring, ...)", "UNIXEPOCH()", 1),
-    fn_def!("STRFTIME", "STRFTIME(fmt, timestring, ...)", "STRFTIME()", 1),
+    fn_def!(
+        "STRFTIME",
+        "STRFTIME(fmt, timestring, ...)",
+        "STRFTIME()",
+        1
+    ),
     fn_def!("JSON", "JSON(val)", "JSON()", 1),
-    fn_def!("JSON_EXTRACT", "JSON_EXTRACT(json, path)", "JSON_EXTRACT()", 1),
+    fn_def!(
+        "JSON_EXTRACT",
+        "JSON_EXTRACT(json, path)",
+        "JSON_EXTRACT()",
+        1
+    ),
     fn_def!("JSON_ARRAY", "JSON_ARRAY(...)", "JSON_ARRAY()", 1),
     fn_def!("JSON_OBJECT", "JSON_OBJECT(...)", "JSON_OBJECT()", 1),
     fn_def!("JSON_TYPE", "JSON_TYPE(json, path)", "JSON_TYPE()", 1),
     fn_def!("JSON_VALID", "JSON_VALID(json)", "JSON_VALID()", 1),
-    fn_def!("JSON_GROUP_ARRAY", "JSON_GROUP_ARRAY(expr)", "JSON_GROUP_ARRAY()", 1),
+    fn_def!(
+        "JSON_GROUP_ARRAY",
+        "JSON_GROUP_ARRAY(expr)",
+        "JSON_GROUP_ARRAY()",
+        1
+    ),
     fn_def!("ROW_NUMBER", "ROW_NUMBER() OVER (...)", "ROW_NUMBER()", 0),
     fn_def!("RANK", "RANK() OVER (...)", "RANK()", 0),
     fn_def!("DENSE_RANK", "DENSE_RANK() OVER (...)", "DENSE_RANK()", 0),
@@ -190,7 +210,12 @@ pub const SQLITE_FUNCTIONS: &[FunctionDef] = &[
     fn_def!("LEAD", "LEAD(expr, offset, default)", "LEAD()", 1),
     fn_def!("FIRST_VALUE", "FIRST_VALUE(expr)", "FIRST_VALUE()", 1),
     fn_def!("LAST_VALUE", "LAST_VALUE(expr)", "LAST_VALUE()", 1),
-    fn_def!("LAST_INSERT_ROWID", "LAST_INSERT_ROWID()", "LAST_INSERT_ROWID()", 0),
+    fn_def!(
+        "LAST_INSERT_ROWID",
+        "LAST_INSERT_ROWID()",
+        "LAST_INSERT_ROWID()",
+        0
+    ),
     fn_def!("CHANGES", "CHANGES()", "CHANGES()", 0),
     fn_def!("SQLITE_VERSION", "SQLITE_VERSION()", "SQLITE_VERSION()", 0),
 ];

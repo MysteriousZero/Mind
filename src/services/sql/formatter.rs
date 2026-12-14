@@ -66,13 +66,19 @@ fn tokenize(dialect: SqlDialect, input: &str) -> Vec<TokenKind> {
                 ));
             }
             RawLexemeKind::BlockComment => {
-                tokens.push(TokenKind::BlockComment(input[lex.start..lex.end].to_string()));
+                tokens.push(TokenKind::BlockComment(
+                    input[lex.start..lex.end].to_string(),
+                ));
             }
             RawLexemeKind::StringLiteral => {
-                tokens.push(TokenKind::StringLiteral(input[lex.start..lex.end].to_string()));
+                tokens.push(TokenKind::StringLiteral(
+                    input[lex.start..lex.end].to_string(),
+                ));
             }
             RawLexemeKind::QuotedIdent => {
-                tokens.push(TokenKind::QuotedIdent(input[lex.start..lex.end].to_string()));
+                tokens.push(TokenKind::QuotedIdent(
+                    input[lex.start..lex.end].to_string(),
+                ));
             }
             RawLexemeKind::Word => {
                 tokens.push(TokenKind::Word(input[lex.start..lex.end].to_string()));
@@ -338,10 +344,8 @@ pub fn format_sql(dialect: SqlDialect, input: &str) -> String {
 
                 if keyword {
                     if upper == "CREATE" {
-                        in_create_table = matches!(
-                            next_upper.as_deref(),
-                            Some("TABLE" | "TEMP" | "TEMPORARY")
-                        );
+                        in_create_table =
+                            matches!(next_upper.as_deref(), Some("TABLE" | "TEMP" | "TEMPORARY"));
                     } else if upper == "TABLE"
                         && matches!(
                             upper_word(prev).as_deref(),
@@ -355,26 +359,27 @@ pub fn format_sql(dialect: SqlDialect, input: &str) -> String {
                         in_between = true;
                     }
 
-                    let starts_clause = depth == 0 && !at_statement_start && match upper.as_str() {
-                        "FROM" | "WHERE" | "GROUP" | "HAVING" | "ORDER" | "LIMIT" | "OFFSET"
-                        | "UNION" | "INTERSECT" | "EXCEPT" | "VALUES" | "SET" | "RETURNING" => {
-                            true
-                        }
-                        "SELECT" => !matches!(
-                            upper_word(prev).as_deref(),
-                            Some("AS" | "UNION" | "ALL" | "INTERSECT" | "EXCEPT")
-                        ),
-                        "LEFT" | "RIGHT" | "FULL" | "INNER" | "CROSS" | "NATURAL" => {
-                            expect_join_keyword = true;
-                            true
-                        }
-                        "JOIN" => {
-                            let need_break = !expect_join_keyword;
-                            expect_join_keyword = false;
-                            need_break
-                        }
-                        _ => false,
-                    };
+                    let starts_clause = depth == 0
+                        && !at_statement_start
+                        && match upper.as_str() {
+                            "FROM" | "WHERE" | "GROUP" | "HAVING" | "ORDER" | "LIMIT"
+                            | "OFFSET" | "UNION" | "INTERSECT" | "EXCEPT" | "VALUES" | "SET"
+                            | "RETURNING" => true,
+                            "SELECT" => !matches!(
+                                upper_word(prev).as_deref(),
+                                Some("AS" | "UNION" | "ALL" | "INTERSECT" | "EXCEPT")
+                            ),
+                            "LEFT" | "RIGHT" | "FULL" | "INNER" | "CROSS" | "NATURAL" => {
+                                expect_join_keyword = true;
+                                true
+                            }
+                            "JOIN" => {
+                                let need_break = !expect_join_keyword;
+                                expect_join_keyword = false;
+                                need_break
+                            }
+                            _ => false,
+                        };
 
                     let is_create_or_replace = upper == "OR"
                         && matches!(upper_word(prev).as_deref(), Some("CREATE"))
@@ -574,6 +579,9 @@ $body$";
         let formatted = format_sql(SqlDialect::PostgreSql, &raw);
         assert!(formatted.starts_with("CREATE OR REPLACE FUNCTION public.audit_orders(p_limit INT DEFAULT 10) RETURNS TRIGGER LANGUAGE plpgsql AS "));
         assert!(formatted.contains(body));
-        assert!(formatted.ends_with("\n\nSELECT\n    $1::INT,\n    tags[1]\nFROM orders\nWHERE ok = TRUE;"));
+        assert!(
+            formatted
+                .ends_with("\n\nSELECT\n    $1::INT,\n    tags[1]\nFROM orders\nWHERE ok = TRUE;")
+        );
     }
 }
