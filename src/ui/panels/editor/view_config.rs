@@ -1,19 +1,11 @@
 use crate::app::preferences::AppPreferences;
 use crate::ui::components::icon;
+use gtk::Button;
 use gtk::prelude::*;
-use gtk::{Button, InterfaceColorScheme, Settings};
 use sourceview5::prelude::*;
 use sourceview5::{Buffer, LanguageManager, StyleSchemeManager, View};
 
-pub(super) fn current_scheme_name(settings: &Settings) -> &'static str {
-    if settings.gtk_interface_color_scheme() == InterfaceColorScheme::Dark {
-        "Adwaita-dark"
-    } else {
-        "Adwaita"
-    }
-}
-
-pub(super) fn create_sql_buffer() -> Buffer {
+pub(super) fn create_sql_buffer(scheme_name: &str) -> Buffer {
     let buffer = Buffer::new(None);
     buffer.set_highlight_matching_brackets(true);
 
@@ -23,11 +15,9 @@ pub(super) fn create_sql_buffer() -> Buffer {
         buffer.set_highlight_syntax(true);
     }
 
-    if let Some(settings) = Settings::default() {
-        let style_manager = StyleSchemeManager::new();
-        if let Some(scheme) = style_manager.scheme(current_scheme_name(&settings)) {
-            buffer.set_style_scheme(Some(&scheme));
-        }
+    let style_manager = StyleSchemeManager::new();
+    if let Some(scheme) = style_manager.scheme(scheme_name) {
+        buffer.set_style_scheme(Some(&scheme));
     }
 
     buffer

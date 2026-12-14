@@ -114,7 +114,7 @@ impl EditorPanel {
     pub(super) fn new_tab_with_title(&self, custom_title: Option<&str>) -> Buffer {
         let tab_number = self.next_tab_number();
 
-        let buffer = create_sql_buffer();
+        let buffer = create_sql_buffer(&self.editor_scheme.borrow());
         let view = create_sql_view(&buffer);
         apply_view_preferences(&view, &self.preferences.borrow());
         let completion_popup =

@@ -2,6 +2,22 @@ use gtk::CssProvider;
 use gtk::gdk::Display;
 
 const APP_CSS: &str = "
+@define-color accent_color #3584e4;
+@define-color accent_bg_color #3584e4;
+@define-color accent_fg_color #ffffff;
+@define-color window_bg_color @theme_bg_color;
+@define-color window_fg_color @theme_fg_color;
+@define-color view_bg_color @theme_base_color;
+@define-color view_fg_color @theme_text_color;
+@define-color headerbar_bg_color @theme_bg_color;
+@define-color headerbar_fg_color @theme_fg_color;
+@define-color sidebar_bg_color @theme_bg_color;
+@define-color sidebar_fg_color @theme_fg_color;
+@define-color card_bg_color @theme_base_color;
+@define-color mind_ok_color #26a269;
+@define-color mind_warn_color #e66100;
+@define-color mind_error_color #c01c28;
+
 headerbar {
     min-height: 0;
     padding: 0px 6px;
@@ -13,17 +29,29 @@ headerbar > box {
     padding: 0;
 }
 
-headerbar button,
+headerbar button:not(.minimize):not(.maximize):not(.close),
 headerbar dropdown {
     min-height: 0;
     padding: 3px 6px;
     margin: 0;
 }
 
-headerbar windowcontrols button {
+headerbar windowcontrols button,
+headerbar windowcontrols button:hover,
+headerbar windowcontrols button:active,
+headerbar windowcontrols button:checked,
+headerbar windowcontrols button:backdrop {
     min-height: 0;
-    padding: 3px 6px;
+    padding: 0;
     margin: 0;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+}
+
+headerbar windowcontrols.end > button:last-child {
+    padding-right: 6px;
 }
 
 headerbar image {
@@ -32,7 +60,7 @@ headerbar image {
 
 headerbar button.panel-toggle-active,
 headerbar button.panel-toggle-active image {
-    color: #3584e4;
+    color: @accent_color;
 }
 
 .panel-title {
@@ -53,6 +81,7 @@ textview.sql-editor {
 .editor-tab {
     padding: 3px 8px;
     border-radius: 6px;
+    border: 1px solid transparent;
     opacity: 0.78;
 }
 
@@ -155,7 +184,7 @@ listview.schema-tree > row {
     padding: 3px 8px;
 }
 
-.results-toolbar stackswitcher button {
+.results-toolbar stackswitcher > button {
     min-height: 0;
     min-width: 0;
     padding: 3px 10px;
@@ -297,13 +326,17 @@ menubutton.connection-switcher-btn > button:hover {
 }
 
 .plan-badge-ok {
-    color: #26a269;
-    background-color: alpha(#26a269, 0.14);
+    color: @mind_ok_color;
+    background-color: alpha(@mind_ok_color, 0.14);
 }
 
 .plan-badge-warn {
-    color: #e66100;
-    background-color: alpha(#e66100, 0.14);
+    color: @mind_warn_color;
+    background-color: alpha(@mind_warn_color, 0.14);
+}
+
+.error-label {
+    color: @mind_error_color;
 }
 
 .plan-badge-info {
@@ -317,8 +350,7 @@ menubutton.connection-switcher-btn > button:hover {
     border: 1px solid alpha(currentColor, 0.10);
 }
 
-button.dbms-tab,
-togglebutton.dbms-tab {
+button.dbms-tab {
     min-height: 0;
     min-width: 0;
     padding: 8px 6px;
@@ -329,13 +361,12 @@ togglebutton.dbms-tab {
     opacity: 0.78;
 }
 
-button.dbms-tab:hover,
-togglebutton.dbms-tab:hover {
+button.dbms-tab:hover {
     background-color: alpha(currentColor, 0.06);
     opacity: 1.0;
 }
 
-togglebutton.dbms-tab:checked {
+button.dbms-tab:checked {
     background-color: @card_bg_color;
     border-color: alpha(@accent_color, 0.45);
     box-shadow: 0 1px 3px alpha(#000000, 0.12);
@@ -385,7 +416,7 @@ button.view-zoom-value {
     font-variant-numeric: tabular-nums;
 }
 
-togglebutton.view-appearance-btn {
+button.view-appearance-btn {
     min-height: 24px;
     padding: 2px 6px;
     font-size: 0.88em;

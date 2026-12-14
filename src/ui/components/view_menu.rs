@@ -14,9 +14,6 @@ pub struct ViewMenuPanel {
     pub zoom_out_btn: Button,
     pub zoom_reset_btn: Button,
     pub zoom_in_btn: Button,
-    pub system_btn: ToggleButton,
-    pub light_btn: ToggleButton,
-    pub dark_btn: ToggleButton,
     on_show: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
 }
 
@@ -117,10 +114,16 @@ impl ViewMenuPanel {
         mode_row.set_homogeneous(true);
 
         let system_btn = ToggleButton::with_label("System");
+        system_btn.set_action_name(Some("win.theme-mode"));
+        system_btn.set_action_target_value(Some(&"system".to_variant()));
+
         let light_btn = ToggleButton::with_label("Light");
+        light_btn.set_action_name(Some("win.theme-mode"));
+        light_btn.set_action_target_value(Some(&"light".to_variant()));
+
         let dark_btn = ToggleButton::with_label("Dark");
-        light_btn.set_group(Some(&system_btn));
-        dark_btn.set_group(Some(&system_btn));
+        dark_btn.set_action_name(Some("win.theme-mode"));
+        dark_btn.set_action_target_value(Some(&"dark".to_variant()));
 
         system_btn.add_css_class("view-appearance-btn");
         light_btn.add_css_class("view-appearance-btn");
@@ -142,9 +145,6 @@ impl ViewMenuPanel {
             zoom_out_btn,
             zoom_reset_btn,
             zoom_in_btn,
-            system_btn,
-            light_btn,
-            dark_btn,
             on_show: Rc::new(RefCell::new(None)),
         }
     }

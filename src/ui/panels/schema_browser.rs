@@ -112,6 +112,7 @@ fn create_placeholder() -> Label {
 
 pub fn build() -> SchemaBrowserPanel {
     let root = GtkBox::new(Orientation::Vertical, 0);
+    root.add_css_class("schema-explorer");
 
     root.set_width_request(250);
     root.set_hexpand(false);

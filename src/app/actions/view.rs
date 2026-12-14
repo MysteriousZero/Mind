@@ -43,26 +43,6 @@ fn sync_view_menu_zoom(panel: &ViewMenuPanel, zoom_percent: u32) {
         .set_sensitive(zoom_percent < MAX_ZOOM_PERCENT);
 }
 
-fn sync_view_menu_theme(panel: &ViewMenuPanel, mode: ThemeMode) {
-    match mode {
-        ThemeMode::System => {
-            if !panel.system_btn.is_active() {
-                panel.system_btn.set_active(true);
-            }
-        }
-        ThemeMode::Light => {
-            if !panel.light_btn.is_active() {
-                panel.light_btn.set_active(true);
-            }
-        }
-        ThemeMode::Dark => {
-            if !panel.dark_btn.is_active() {
-                panel.dark_btn.set_active(true);
-            }
-        }
-    }
-}
-
 fn install_panel_toggle(
     window: &ApplicationWindow,
     action_name: &str,
@@ -168,30 +148,57 @@ pub fn install(
         window.add_action(&show_history_action);
     }
 
+    let initial_snapshot = state.theme.borrow().snapshot();
+    editor_panel.apply_theme(&initial_snapshot);
+    sync_theme_button(theme_button, initial_snapshot.is_dark);
+
+    let theme_mode_action = gio::SimpleAction::new_stateful(
+        "theme-mode",
+        Some(gtk::glib::VariantTy::STRING),
+        &initial_snapshot.mode.as_str().to_variant(),
+    );
+    window.add_action(&theme_mode_action);
+
+    {
+        let prefs_state = state.preferences.clone();
+        let editor_for_theme = editor_panel.clone();
+        let theme_button_for_cb = theme_button.clone();
+        let mode_action_for_cb = theme_mode_action.clone();
+        state.theme.borrow_mut().connect_changed(move |snapshot| {
+            mode_action_for_cb.set_state(&snapshot.mode.as_str().to_variant());
+            sync_theme_button(&theme_button_for_cb, snapshot.is_dark);
+            editor_for_theme.apply_theme(snapshot);
+            let prefs_snapshot = prefs_state.borrow().clone();
+            editor_for_theme.sync_settings_preferences(&prefs_snapshot, Some(snapshot));
+        });
+    }
+
     let apply_theme_mode: Rc<dyn Fn(ThemeMode)> = {
         let theme_state = state.theme.clone();
         let prefs_state = state.preferences.clone();
-        let editor_for_theme = editor_panel.clone();
-        let theme_button_for_action = theme_button.clone();
-        let view_menu_opt = view_menu.cloned();
 
         Rc::new(move |mode: ThemeMode| {
-            let mut theme = theme_state.borrow_mut();
-            match theme.set_mode(mode) {
-                Ok(()) => {
-                    prefs_state.borrow_mut().theme = theme.mode();
-                    editor_for_theme.sync_settings_preferences(&prefs_state.borrow());
-                    sync_theme_button(&theme_button_for_action, theme.is_dark());
-                    if let Some(panel) = &view_menu_opt {
-                        sync_view_menu_theme(panel, theme.mode());
-                    }
-                }
-                Err(error) => {
-                    eprintln!("Failed to save theme preference: {error}");
+            {
+                let mut prefs = prefs_state.borrow_mut();
+                prefs.theme_mode = mode;
+                if let Err(error) = prefs.save() {
+                    eprintln!("Failed to save theme mode preference: {error}");
                 }
             }
+            theme_state.borrow_mut().set_mode(mode);
         })
     };
+
+    {
+        let apply_theme = apply_theme_mode.clone();
+        theme_mode_action.connect_activate(move |_, param| {
+            if let Some(mode_str) = param.and_then(|v| v.str())
+                && let Some(mode) = ThemeMode::from_str_opt(mode_str)
+            {
+                apply_theme(mode);
+            }
+        });
+    }
 
     // Toggle light/dark theme.
     {
@@ -210,25 +217,6 @@ pub fn install(
 
         window.add_action(&toggle_theme_action);
         theme_button.set_action_name(Some("win.toggle-theme"));
-    }
-
-    // Set explicit appearance mode (System / Light / Dark).
-    {
-        let set_theme_action =
-            gio::SimpleAction::new("set-theme", Some(gtk::glib::VariantTy::STRING));
-        let apply_theme = apply_theme_mode.clone();
-        set_theme_action.connect_activate(move |_, param| {
-            let Some(mode_str) = param.and_then(|v| v.str()) else {
-                return;
-            };
-            let mode = match mode_str {
-                "light" => ThemeMode::Light,
-                "dark" => ThemeMode::Dark,
-                _ => ThemeMode::System,
-            };
-            apply_theme(mode);
-        });
-        window.add_action(&set_theme_action);
     }
 
     // Set floating SQL editor toolbar visibility.
@@ -250,7 +238,7 @@ pub fn install(
                 eprintln!("Failed to save preferences: {error}");
             }
             editor.apply_preferences(&updated);
-            editor.sync_settings_preferences(&updated);
+            editor.sync_settings_preferences(&updated, None);
             if let Some(panel) = &view_menu_opt
                 && panel.toolbar_switch.is_active() != visible
             {
@@ -289,7 +277,7 @@ pub fn install(
             }
             apply_zoom_css(&zoom_css, clamped);
             editor.apply_preferences(&updated);
-            editor.sync_settings_preferences(&updated);
+            editor.sync_settings_preferences(&updated, None);
             if let Some(panel) = &view_menu_opt {
                 sync_view_menu_zoom(panel, clamped);
             }
@@ -340,25 +328,10 @@ pub fn install(
         panel.zoom_reset_btn.set_action_name(Some("win.zoom-reset"));
         panel.zoom_in_btn.set_action_name(Some("win.zoom-in"));
 
-        for (btn, target_mode) in [
-            (&panel.system_btn, ThemeMode::System),
-            (&panel.light_btn, ThemeMode::Light),
-            (&panel.dark_btn, ThemeMode::Dark),
-        ] {
-            let theme_state = state.theme.clone();
-            let apply_theme = apply_theme_mode.clone();
-            btn.connect_toggled(move |tb| {
-                if tb.is_active() && theme_state.borrow().mode() != target_mode {
-                    apply_theme(target_mode);
-                }
-            });
-        }
-
         let panel_sync = panel.clone();
         let schema_root = schema_panel.root.clone();
         let results_root = results_panel.root.clone();
         let prefs_sync = state.preferences.clone();
-        let theme_sync = state.theme.clone();
         panel.set_on_show(move || {
             let schema_vis = schema_root.is_visible();
             if panel_sync.schema_switch.is_active() != schema_vis {
@@ -373,7 +346,6 @@ pub fn install(
                 panel_sync.toolbar_switch.set_active(prefs.show_editor_toolbar);
             }
             sync_view_menu_zoom(&panel_sync, prefs.zoom_percent);
-            sync_view_menu_theme(&panel_sync, theme_sync.borrow().mode());
         });
     }
 
@@ -383,35 +355,32 @@ pub fn install(
         let win = window.clone();
         let state = state.clone();
         let editor = editor_panel.clone();
-        let theme_btn = theme_button.clone();
         let zoom_css_apply = zoom_css.clone();
         let view_menu_apply = view_menu.cloned();
 
         action.connect_activate(move |_, _| {
-            let initial = state.preferences.borrow().clone();
             let win_apply = win.clone();
+            let initial = state.preferences.borrow().clone();
+            let theme_mgr = state.theme.clone();
             let state_apply = state.clone();
             let editor_apply = editor.clone();
-            let theme_btn_apply = theme_btn.clone();
             let zoom_css_done = zoom_css_apply.clone();
             let view_menu_done = view_menu_apply.clone();
 
-            editor.open_settings_tab_section(initial, section, move |updated| {
+            editor.open_settings_tab_section(initial, theme_mgr, section, move |updated| {
                 *state_apply.preferences.borrow_mut() = updated.clone();
                 if let Err(error) = updated.save() {
                     eprintln!("Failed to save preferences: {error}");
                 }
                 {
                     let mut theme = state_apply.theme.borrow_mut();
-                    if theme.mode() != updated.theme {
-                        let _ = theme.set_mode(updated.theme);
-                        sync_theme_button(&theme_btn_apply, theme.is_dark());
+                    if theme.mode() != updated.theme_mode {
+                        theme.set_mode(updated.theme_mode);
                     }
                 }
                 apply_zoom_css(&zoom_css_done, updated.zoom_percent);
                 if let Some(panel) = &view_menu_done {
                     sync_view_menu_zoom(panel, updated.zoom_percent);
-                    sync_view_menu_theme(panel, updated.theme);
                 }
                 if let Some(app) = win_apply.application() {
                     crate::app::shortcuts::apply_to_application(&app, &updated.shortcuts);

@@ -4,9 +4,7 @@ mod view_config;
 mod workspace_tabs;
 
 use self::tabs::EditorTab;
-use self::view_config::{
-    apply_view_preferences, current_scheme_name, floating_action_button,
-};
+use self::view_config::{apply_view_preferences, floating_action_button};
 use crate::app::preferences::AppPreferences;
 use crate::app::shortcuts::format_accel_display;
 use crate::db::connections::ConnectionProfile;
@@ -15,18 +13,19 @@ use crate::db::schema::SchemaSnapshot;
 use crate::services::sql::definition::{self, DefinitionTarget};
 use crate::services::sql::diagnostics::{SqlDiagnostic, clamp_to_char_boundary};
 use crate::services::sql::dialect::SqlDialect;
-use crate::ui::components::erd::ErdWorkspaceTab;
+use crate::ui::components::erd::{self, ErdWorkspaceTab};
 use crate::ui::components::find_replace_bar::FindReplaceBar;
 use crate::ui::components::icon;
 use crate::ui::components::sql_diagnostics_controller::{
     CursorDiagnosticCallback, ValidateBufferCallback,
 };
 use crate::ui::panels::settings::SettingsWorkspaceTab;
+use crate::ui::theme::ThemeSnapshot;
 use crate::ui::views::welcome::{self, WelcomeView};
 use gtk::prelude::*;
 use gtk::{
     Align, Box as GtkBox, Button, CssProvider, Orientation, Overlay, PolicyType, ScrolledWindow,
-    Separator, Settings, Stack, gdk,
+    Separator, Stack, gdk,
 };
 use sourceview5::prelude::*;
 use sourceview5::{Buffer, StyleSchemeManager, View};
@@ -52,6 +51,7 @@ pub struct EditorPanel {
     schema: Rc<RefCell<Option<SchemaSnapshot>>>,
     dialect: Rc<Cell<SqlDialect>>,
     preferences: Rc<RefCell<AppPreferences>>,
+    editor_scheme: Rc<RefCell<String>>,
     font_css: CssProvider,
     suppress_session_dirty: Rc<Cell<bool>>,
     on_tabs_changed: Rc<RefCell<Option<Rc<dyn Fn(bool)>>>>,
@@ -65,6 +65,21 @@ pub struct EditorPanel {
 }
 
 impl EditorPanel {
+    pub fn apply_theme(&self, snapshot: &ThemeSnapshot) {
+        *self.editor_scheme.borrow_mut() = snapshot.editor_scheme.clone();
+        erd::renderer::set_theme(snapshot.is_dark, snapshot.palette.as_ref());
+
+        let style_manager = StyleSchemeManager::new();
+        if let Some(scheme) = style_manager.scheme(&snapshot.editor_scheme) {
+            for tab in self.tabs.borrow().iter() {
+                tab.buffer.set_style_scheme(Some(&scheme));
+            }
+        }
+        if let Some(erd) = self.erd_tab.borrow().as_ref() {
+            erd.canvas.queue_draw();
+        }
+    }
+
     pub fn apply_preferences(&self, prefs: &AppPreferences) {
         *self.preferences.borrow_mut() = prefs.clone();
         let effective_pt =
@@ -520,6 +535,7 @@ pub fn build() -> EditorPanel {
     let settings_tab: Rc<RefCell<Option<SettingsWorkspaceTab>>> = Rc::new(RefCell::new(None));
     let schema: Rc<RefCell<Option<SchemaSnapshot>>> = Rc::new(RefCell::new(None));
     let dialect: Rc<Cell<SqlDialect>> = Rc::new(Cell::new(SqlDialect::default()));
+    let editor_scheme = Rc::new(RefCell::new("Adwaita".to_string()));
     let font_css = CssProvider::new();
     if let Some(display) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
@@ -527,23 +543,6 @@ pub fn build() -> EditorPanel {
             &font_css,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
         );
-    }
-
-    // Single shared theme-change listener across all open editor tabs and ERD.
-    if let Some(settings) = Settings::default() {
-        let tabs_for_theme = tabs.clone();
-        let erd_for_theme = erd_tab.clone();
-        let style_manager = StyleSchemeManager::new();
-        settings.connect_notify_local(Some("gtk-interface-color-scheme"), move |settings, _| {
-            if let Some(scheme) = style_manager.scheme(current_scheme_name(settings)) {
-                for tab in tabs_for_theme.borrow().iter() {
-                    tab.buffer.set_style_scheme(Some(&scheme));
-                }
-            }
-            if let Some(erd) = erd_for_theme.borrow().as_ref() {
-                erd.canvas.queue_draw();
-            }
-        });
     }
 
     let shortcut_tooltips = vec![
@@ -570,6 +569,7 @@ pub fn build() -> EditorPanel {
         schema,
         dialect,
         preferences: Rc::new(RefCell::new(AppPreferences::default())),
+        editor_scheme,
         font_css,
         suppress_session_dirty: Rc::new(Cell::new(false)),
         on_tabs_changed: Rc::new(RefCell::new(None)),

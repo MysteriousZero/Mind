@@ -1,10 +1,11 @@
 use crate::app::preferences::{
     ALLOWED_PAGE_SIZES, ALLOWED_TAB_WIDTHS, AppPreferences, DEFAULT_EDITOR_FONT_SIZE,
-    MAX_EDITOR_FONT_SIZE, MIN_EDITOR_FONT_SIZE,
+    DEFAULT_THEME_ID, MAX_EDITOR_FONT_SIZE, MIN_EDITOR_FONT_SIZE,
 };
 use crate::ui::components::icon;
 use crate::ui::panels::settings_shortcuts::ShortcutsSettingsSection;
-use crate::ui::theme::ThemeMode;
+use crate::ui::panels::settings_theme::AppearanceSettingsSection;
+use crate::ui::theme::{ThemeManager, ThemeSnapshot};
 use gtk::prelude::*;
 use gtk::{
     Align, Box as GtkBox, Button, DropDown, GestureClick, Grid, Label, Orientation, PolicyType,
@@ -63,19 +64,26 @@ fn toggle_row(title: &str) -> (GtkBox, Switch) {
     (row, switch)
 }
 
+type SettingsSyncFn = Rc<dyn Fn(&AppPreferences, Option<&ThemeSnapshot>)>;
+
 #[derive(Clone)]
 pub struct SettingsWorkspaceTab {
     pub tab_widget: GtkBox,
     pub page: ScrolledWindow,
     pages_stack: Stack,
-    sync_fn: Rc<dyn Fn(&AppPreferences)>,
+    sync_fn: SettingsSyncFn,
     prefs_state: Rc<RefCell<AppPreferences>>,
+    appearance: AppearanceSettingsSection,
 }
 
 impl SettingsWorkspaceTab {
-    pub fn sync(&self, prefs: &AppPreferences) {
+    pub fn sync(&self, prefs: &AppPreferences, snapshot: Option<&ThemeSnapshot>) {
         *self.prefs_state.borrow_mut() = prefs.clone();
-        (self.sync_fn)(prefs);
+        (self.sync_fn)(prefs, snapshot);
+    }
+
+    pub fn cancel_theme_preview(&self) {
+        self.appearance.cancel_preview();
     }
 
     pub fn show_section(&self, section: &str) {
@@ -84,6 +92,7 @@ impl SettingsWorkspaceTab {
 
     pub fn build(
         initial: AppPreferences,
+        theme_mgr: Rc<RefCell<ThemeManager>>,
         on_select_tab: impl Fn() + 'static,
         on_close_tab: impl Fn() + 'static,
         on_apply: impl Fn(&AppPreferences) + 'static,
@@ -157,33 +166,31 @@ impl SettingsWorkspaceTab {
 
         let general_page = GtkBox::new(Orientation::Vertical, 16);
 
-        // Appearance card
-        let appearance_card = card_box();
-        appearance_card.append(&section_heading("palette", "Appearance"));
+        let prefs_state = Rc::new(RefCell::new(initial.clone()));
+        let suppress_sync = Rc::new(Cell::new(false));
+        let on_apply = Rc::new(on_apply);
 
-        let appearance_row = GtkBox::new(Orientation::Horizontal, 16);
-        appearance_row.set_valign(Align::Center);
-        appearance_row.append(&setting_label("Color theme"));
+        let emit_change = {
+            let suppress_sync = suppress_sync.clone();
+            let prefs_state = prefs_state.clone();
+            let on_apply = on_apply.clone();
+            Rc::new(move |update: Box<dyn FnOnce(&mut AppPreferences)>| {
+                if suppress_sync.get() {
+                    return;
+                }
+                let mut prefs = prefs_state.borrow_mut();
+                update(&mut prefs);
+                on_apply(&prefs);
+            })
+        };
 
-        let theme_switcher = GtkBox::new(Orientation::Horizontal, 0);
-        theme_switcher.add_css_class("linked");
-        theme_switcher.set_valign(Align::Center);
-
-        let light_btn = ToggleButton::new();
-        light_btn.set_child(Some(&button_content("sun", "Light")));
-        let dark_btn = ToggleButton::new();
-        dark_btn.set_child(Some(&button_content("moon", "Dark")));
-        dark_btn.set_group(Some(&light_btn));
-        let system_btn = ToggleButton::new();
-        system_btn.set_child(Some(&button_content("monitor", "System")));
-        system_btn.set_group(Some(&light_btn));
-
-        theme_switcher.append(&light_btn);
-        theme_switcher.append(&dark_btn);
-        theme_switcher.append(&system_btn);
-        appearance_row.append(&theme_switcher);
-        appearance_card.append(&appearance_row);
-        general_page.append(&appearance_card);
+        let appearance = {
+            let emit = emit_change.clone();
+            AppearanceSettingsSection::build(&initial, theme_mgr.clone(), &outer, move |id| {
+                emit(Box::new(move |p| p.theme_id = id));
+            })
+        };
+        general_page.append(&appearance.root);
 
         // SQL Editor card
         let editor_card = card_box();
@@ -256,24 +263,6 @@ impl SettingsWorkspaceTab {
 
         pages_stack.add_titled(&general_page, Some("general"), "General");
 
-        let prefs_state = Rc::new(RefCell::new(initial.clone()));
-        let suppress_sync = Rc::new(Cell::new(false));
-        let on_apply = Rc::new(on_apply);
-
-        let emit_change = {
-            let suppress_sync = suppress_sync.clone();
-            let prefs_state = prefs_state.clone();
-            let on_apply = on_apply.clone();
-            Rc::new(move |update: Box<dyn FnOnce(&mut AppPreferences)>| {
-                if suppress_sync.get() {
-                    return;
-                }
-                let mut prefs = prefs_state.borrow_mut();
-                update(&mut prefs);
-                on_apply(&prefs);
-            })
-        };
-
         let shortcuts_section =
             ShortcutsSettingsSection::build(prefs_state.clone(), emit_change.clone());
         pages_stack.add_titled(&shortcuts_section.root, Some("shortcuts"), "Shortcuts");
@@ -336,12 +325,10 @@ impl SettingsWorkspaceTab {
             })
         };
 
-        let sync_controls: Rc<dyn Fn(&AppPreferences)> = {
+        let sync_controls: SettingsSyncFn = {
             let suppress_sync = suppress_sync.clone();
-            let light_btn = light_btn.clone();
-            let dark_btn = dark_btn.clone();
-            let system_btn = system_btn.clone();
             let sync_font_stepper = sync_font_stepper.clone();
+            let appearance = appearance.clone();
             let tab_dropdown = tab_dropdown.clone();
             let spaces_switch = spaces_switch.clone();
             let line_numbers_switch = line_numbers_switch.clone();
@@ -351,13 +338,9 @@ impl SettingsWorkspaceTab {
             let page_size_dropdown = page_size_dropdown.clone();
             let restore_switch = restore_switch.clone();
 
-            Rc::new(move |prefs: &AppPreferences| {
+            Rc::new(move |prefs: &AppPreferences, snapshot: Option<&ThemeSnapshot>| {
                 suppress_sync.set(true);
-                match prefs.theme {
-                    ThemeMode::Light => light_btn.set_active(true),
-                    ThemeMode::Dark => dark_btn.set_active(true),
-                    ThemeMode::System => system_btn.set_active(true),
-                }
+                appearance.sync(prefs, snapshot);
                 sync_font_stepper(prefs.editor_font_size);
                 let tab_idx = ALLOWED_TAB_WIDTHS
                     .iter()
@@ -380,20 +363,8 @@ impl SettingsWorkspaceTab {
             })
         };
 
-        sync_controls(&initial);
+        sync_controls(&initial, None);
 
-        for (btn, mode) in [
-            (&light_btn, ThemeMode::Light),
-            (&dark_btn, ThemeMode::Dark),
-            (&system_btn, ThemeMode::System),
-        ] {
-            let emit = emit_change.clone();
-            btn.connect_toggled(move |tb| {
-                if tb.is_active() {
-                    emit(Box::new(move |p| p.theme = mode));
-                }
-            });
-        }
         let apply_font_size = {
             let emit = emit_change.clone();
             let sync_font_stepper = sync_font_stepper.clone();
@@ -462,12 +433,17 @@ impl SettingsWorkspaceTab {
 
         {
             let prefs_state = prefs_state.clone();
+            let theme_mgr = theme_mgr.clone();
+            let appearance = appearance.clone();
             let sync_controls = sync_controls.clone();
             let on_apply = on_apply.clone();
             reset_btn.connect_clicked(move |_| {
+                appearance.cancel_preview();
+                theme_mgr.borrow_mut().set_active_theme(DEFAULT_THEME_ID);
                 let defaults = AppPreferences::default();
                 *prefs_state.borrow_mut() = defaults.clone();
-                sync_controls(&defaults);
+                let snap = theme_mgr.borrow().snapshot();
+                sync_controls(&defaults, Some(&snap));
                 on_apply(&defaults);
             });
         }
@@ -478,6 +454,7 @@ impl SettingsWorkspaceTab {
             pages_stack,
             sync_fn: sync_controls,
             prefs_state,
+            appearance,
         }
     }
 }

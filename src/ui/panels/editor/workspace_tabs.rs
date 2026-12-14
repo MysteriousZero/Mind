@@ -2,8 +2,11 @@ use super::EditorPanel;
 use crate::app::preferences::AppPreferences;
 use crate::ui::components::erd::ErdWorkspaceTab;
 use crate::ui::panels::settings::SettingsWorkspaceTab;
+use crate::ui::theme::{ThemeManager, ThemeSnapshot};
 use gtk::prelude::*;
 use gtk::{Box as GtkBox, Widget};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 impl EditorPanel {
     fn activate_auxiliary_tab(&self, tab_widget: &GtkBox, page: &impl IsA<Widget>) {
@@ -96,11 +99,13 @@ impl EditorPanel {
     pub fn open_settings_tab_section(
         &self,
         initial: AppPreferences,
+        theme_mgr: Rc<RefCell<ThemeManager>>,
         section: Option<&str>,
         on_apply: impl Fn(&AppPreferences) + 'static,
     ) {
         if let Some(existing) = self.settings_tab.borrow().clone() {
-            existing.sync(&initial);
+            let snapshot = theme_mgr.borrow().snapshot();
+            existing.sync(&initial, Some(&snapshot));
             if let Some(sec) = section {
                 existing.show_section(sec);
             }
@@ -112,6 +117,7 @@ impl EditorPanel {
         let panel_close = self.clone();
         let settings = SettingsWorkspaceTab::build(
             initial,
+            theme_mgr,
             move || {
                 if let Some(tab) = panel_select.settings_tab.borrow().clone() {
                     panel_select.select_settings_tab(&tab);
@@ -131,9 +137,13 @@ impl EditorPanel {
         self.select_settings_tab(&settings);
     }
 
-    pub fn sync_settings_preferences(&self, prefs: &AppPreferences) {
+    pub fn sync_settings_preferences(
+        &self,
+        prefs: &AppPreferences,
+        snapshot: Option<&ThemeSnapshot>,
+    ) {
         if let Some(settings) = self.settings_tab.borrow().as_ref() {
-            settings.sync(prefs);
+            settings.sync(prefs, snapshot);
         }
     }
 
@@ -145,6 +155,7 @@ impl EditorPanel {
         let Some(settings) = self.settings_tab.borrow_mut().take() else {
             return;
         };
+        settings.cancel_theme_preview();
         let was_active = self
             .pages_stack
             .visible_child()

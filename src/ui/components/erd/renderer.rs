@@ -2,9 +2,26 @@ use crate::services::erd::layout::{ErdGraphLayout, ErdNodeLayout};
 use crate::services::erd::model::{
     ErdCardinality, ErdEnum, ErdEnumUsage, ErdModel, ErdRelationship,
 };
+use crate::ui::theme::colors::{self, ColorPalette};
 use gtk::cairo::{self, Context};
-use gtk::{InterfaceColorScheme, Settings};
 use std::f64::consts::PI;
+use std::sync::{LazyLock, RwLock};
+
+static ACTIVE_PALETTE: LazyLock<RwLock<Palette>> =
+    LazyLock::new(|| RwLock::new(default_palette(false)));
+
+/// Updates the active ERD rendering palette from the dark flag and optional custom colors.
+pub fn set_theme(is_dark: bool, custom: Option<&ColorPalette>) {
+    let palette = build_palette(is_dark, custom);
+    if let Ok(mut guard) = ACTIVE_PALETTE.write() {
+        *guard = palette;
+    }
+}
+
+#[allow(dead_code)]
+pub fn set_dark_theme(is_dark: bool) {
+    set_theme(is_dark, None);
+}
 
 pub struct ErdRenderState<'a> {
     pub model: &'a ErdModel,
@@ -16,6 +33,7 @@ pub struct ErdRenderState<'a> {
     pub hovered_table: Option<&'a str>,
 }
 
+#[derive(Clone, Copy)]
 struct Palette {
     bg: (f64, f64, f64),
     dot: (f64, f64, f64, f64),
@@ -38,10 +56,7 @@ struct Palette {
     row_hover: (f64, f64, f64, f64),
 }
 
-fn current_palette() -> Palette {
-    let dark = Settings::default()
-        .is_some_and(|s| s.gtk_interface_color_scheme() == InterfaceColorScheme::Dark);
-
+fn default_palette(dark: bool) -> Palette {
     if dark {
         Palette {
             bg: (0.11, 0.12, 0.14),
@@ -87,6 +102,86 @@ fn current_palette() -> Palette {
             row_hover: (0.0, 0.0, 0.0, 0.03),
         }
     }
+}
+
+fn mix_rgb(a: (f64, f64, f64), b: (f64, f64, f64), t: f64) -> (f64, f64, f64) {
+    let t = t.clamp(0.0, 1.0);
+    (
+        a.0 + (b.0 - a.0) * t,
+        a.1 + (b.1 - a.1) * t,
+        a.2 + (b.2 - a.2) * t,
+    )
+}
+
+fn parse_opt_rgb(hex: Option<&String>) -> Option<(f64, f64, f64)> {
+    hex.and_then(|s| colors::parse_rgb(s))
+}
+
+fn build_palette(dark: bool, custom: Option<&ColorPalette>) -> Palette {
+    let mut pal = default_palette(dark);
+    let Some(custom) = custom else {
+        return pal;
+    };
+
+    let view_bg = parse_opt_rgb(custom.view_bg.as_ref());
+    let window_bg = parse_opt_rgb(custom.window_bg.as_ref());
+    let card_bg = parse_opt_rgb(custom.card_bg.as_ref());
+    let headerbar_bg = parse_opt_rgb(custom.headerbar_bg.as_ref());
+    let fg = parse_opt_rgb(custom.fg.as_ref());
+    let accent = parse_opt_rgb(custom.accent.as_ref());
+    let warning = parse_opt_rgb(custom.warning.as_ref());
+
+    if let Some(bg) = view_bg.or(window_bg) {
+        pal.bg = bg;
+    }
+    if let Some(c) = card_bg {
+        pal.card_bg = c;
+    } else if view_bg.is_some() || window_bg.is_some() {
+        pal.card_bg = if dark {
+            mix_rgb(pal.bg, (1.0, 1.0, 1.0), 0.08)
+        } else {
+            mix_rgb(pal.bg, (1.0, 1.0, 1.0), 0.25)
+        };
+    }
+
+    if let Some(fg) = fg {
+        pal.text = fg;
+    }
+    if fg.is_some() || card_bg.is_some() || view_bg.is_some() || window_bg.is_some() {
+        pal.text_muted = mix_rgb(pal.text, pal.card_bg, 0.42);
+        pal.dot = (pal.text.0, pal.text.1, pal.text.2, if dark { 0.08 } else { 0.10 });
+        pal.card_border = (pal.text.0, pal.text.1, pal.text.2, 0.16);
+        pal.row_hover = (pal.text.0, pal.text.1, pal.text.2, if dark { 0.04 } else { 0.03 });
+        let edge_rgb = mix_rgb(pal.text, pal.bg, 0.35);
+        pal.edge = (edge_rgb.0, edge_rgb.1, edge_rgb.2, 0.60);
+    }
+
+    if let Some(hdr) = headerbar_bg {
+        pal.header_bg = hdr;
+        pal.enum_header_bg = mix_rgb(hdr, pal.enum_fg, 0.14);
+    } else if card_bg.is_some() || view_bg.is_some() || window_bg.is_some() {
+        pal.header_bg = mix_rgb(pal.card_bg, pal.text, 0.07);
+        pal.enum_header_bg = mix_rgb(pal.header_bg, pal.enum_fg, 0.14);
+    }
+
+    if let Some(acc) = accent {
+        pal.accent = acc;
+        pal.fk_fg = acc;
+        pal.fk_bg = (acc.0, acc.1, acc.2, if dark { 0.20 } else { 0.14 });
+    }
+    if let Some(warn) = warning {
+        pal.pk_fg = warn;
+        pal.pk_bg = (warn.0, warn.1, warn.2, if dark { 0.20 } else { 0.14 });
+    }
+
+    pal
+}
+
+fn current_palette() -> Palette {
+    ACTIVE_PALETTE
+        .read()
+        .map(|g| *g)
+        .unwrap_or_else(|_| default_palette(false))
 }
 
 pub fn draw(cr: &Context, width: i32, height: i32, state: &ErdRenderState<'_>) {
@@ -640,4 +735,32 @@ fn rounded_rect(cr: &Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     cr.arc(x + r, y + h - r, r, PI * 0.5, PI);
     cr.arc(x + r, y + r, r, PI, PI * 1.5);
     cr.close_path();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::theme::colors::ColorVar;
+
+    #[test]
+    fn builds_palette_from_custom_colors_and_falls_back_cleanly() {
+        let light_default = build_palette(false, None);
+        let dark_default = build_palette(true, None);
+        assert!(light_default.bg.0 > 0.9 && dark_default.bg.0 < 0.2);
+
+        let mut custom = ColorPalette::default();
+        custom.set(ColorVar::ViewBg, Some("#102030".to_string())).unwrap();
+        custom.set(ColorVar::CardBg, Some("#182838".to_string())).unwrap();
+        custom.set(ColorVar::HeaderbarBg, Some("#203040".to_string())).unwrap();
+        custom.set(ColorVar::Fg, Some("#e0f0ff".to_string())).unwrap();
+        custom.set(ColorVar::Accent, Some("#ff8800".to_string())).unwrap();
+
+        let themed = build_palette(true, Some(&custom));
+        assert!((themed.bg.0 - 16.0 / 255.0).abs() < 1e-6);
+        assert!((themed.card_bg.1 - 40.0 / 255.0).abs() < 1e-6);
+        assert!((themed.header_bg.2 - 64.0 / 255.0).abs() < 1e-6);
+        assert!((themed.text.0 - 224.0 / 255.0).abs() < 1e-6);
+        assert!((themed.accent.0 - 1.0).abs() < 1e-6);
+        assert_eq!(themed.fk_fg, themed.accent);
+    }
 }

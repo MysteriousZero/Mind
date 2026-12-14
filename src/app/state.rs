@@ -48,6 +48,10 @@ impl AppState {
             }
         };
 
+        let preferences = AppPreferences::load();
+        let theme = Rc::new(RefCell::new(ThemeManager::new(&preferences)));
+        ThemeManager::install_system_listener(&theme);
+
         Self {
             session: Rc::new(RefCell::new(None)),
             connection_key: Rc::new(RefCell::new(None)),
@@ -55,10 +59,10 @@ impl AppState {
             connections: Rc::new(RefCell::new(connections)),
             editor_session: Rc::new(RefCell::new(editor_session)),
             driver_registry: Arc::new(DriverRegistry::with_builtin_drivers()),
-            preferences: Rc::new(RefCell::new(AppPreferences::load())),
+            preferences: Rc::new(RefCell::new(preferences)),
             busy: Rc::new(Cell::new(false)),
             has_tabs: Rc::new(Cell::new(false)),
-            theme: Rc::new(RefCell::new(ThemeManager::new())),
+            theme,
         }
     }
 

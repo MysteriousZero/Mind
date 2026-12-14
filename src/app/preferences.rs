@@ -15,9 +15,12 @@ pub const ZOOM_STEP_PERCENT: u32 = 10;
 pub const ALLOWED_TAB_WIDTHS: [u32; 3] = [2, 4, 8];
 pub const ALLOWED_PAGE_SIZES: [usize; 5] = [25, 50, 100, 250, 500];
 
+pub const DEFAULT_THEME_ID: &str = "default";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPreferences {
-    pub theme: ThemeMode,
+    pub theme_mode: ThemeMode,
+    pub theme_id: String,
     pub editor_font_size: u32,
     pub zoom_percent: u32,
     pub tab_width: u32,
@@ -34,7 +37,8 @@ pub struct AppPreferences {
 impl Default for AppPreferences {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::System,
+            theme_mode: ThemeMode::System,
+            theme_id: DEFAULT_THEME_ID.to_string(),
             editor_font_size: DEFAULT_EDITOR_FONT_SIZE,
             zoom_percent: DEFAULT_ZOOM_PERCENT,
             tab_width: 4,
@@ -51,13 +55,21 @@ impl Default for AppPreferences {
 }
 
 impl AppPreferences {
-    pub fn config_path() -> PathBuf {
-        let config_dir = std::env::var_os("XDG_CONFIG_HOME")
+    pub fn config_dir() -> PathBuf {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
             .unwrap_or_else(|| PathBuf::from("."));
 
-        config_dir.join("mind").join("settings.ini")
+        base.join("mind")
+    }
+
+    pub fn config_path() -> PathBuf {
+        Self::config_dir().join("settings.ini")
+    }
+
+    pub fn themes_dir() -> PathBuf {
+        Self::config_dir().join("themes")
     }
 
     pub fn load() -> Self {
@@ -96,11 +108,15 @@ impl AppPreferences {
             let val = value.trim();
 
             match key {
-                "theme" => {
-                    prefs.theme = match val {
-                        "light" => ThemeMode::Light,
-                        "dark" => ThemeMode::Dark,
-                        _ => ThemeMode::System,
+                "theme_mode" | "theme" => {
+                    prefs.theme_mode = ThemeMode::from_str_opt(val).unwrap_or_default();
+                }
+                "theme_id" => {
+                    let trimmed = val.trim();
+                    prefs.theme_id = if trimmed.is_empty() {
+                        DEFAULT_THEME_ID.to_string()
+                    } else {
+                        trimmed.to_string()
                     };
                 }
                 "editor_font_size" => {
@@ -182,13 +198,9 @@ impl AppPreferences {
     }
 
     pub fn to_ini(&self) -> String {
-        let theme_str = match self.theme {
-            ThemeMode::System => "system",
-            ThemeMode::Light => "light",
-            ThemeMode::Dark => "dark",
-        };
         let mut out = format!(
-            "theme={theme_str}\n\
+            "theme_mode={}\n\
+             theme_id={}\n\
              editor_font_size={}\n\
              zoom_percent={}\n\
              tab_width={}\n\
@@ -199,6 +211,8 @@ impl AppPreferences {
              show_editor_toolbar={}\n\
              browse_page_size={}\n\
              restore_last_workspace={}\n",
+            self.theme_mode.as_str(),
+            self.theme_id,
             self.editor_font_size,
             self.zoom_percent,
             self.tab_width,
@@ -233,7 +247,8 @@ mod tests {
     #[test]
     fn round_trips_preferences_and_clamps_invalid_values() {
         let mut prefs = AppPreferences {
-            theme: ThemeMode::Dark,
+            theme_mode: ThemeMode::Dark,
+            theme_id: "user-123".to_string(),
             editor_font_size: 14,
             zoom_percent: 120,
             tab_width: 2,
@@ -257,7 +272,7 @@ mod tests {
         let fallback = AppPreferences::parse_ini(
             "theme=light\neditor_font_size=99\ntab_width=7\nbrowse_page_size=999\n",
         );
-        assert_eq!(fallback.theme, ThemeMode::Light);
+        assert_eq!(fallback.theme_mode, ThemeMode::Light);
         assert_eq!(fallback.editor_font_size, MAX_EDITOR_FONT_SIZE);
         assert_eq!(fallback.tab_width, 4);
         assert_eq!(fallback.browse_page_size, 100);
