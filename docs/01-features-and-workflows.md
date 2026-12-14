@@ -54,3 +54,19 @@ workspace.
   - **PostgreSQL:** `ANALYZE`, `VACUUM`, `VACUUM (ANALYZE)`, `REINDEX`, `REFRESH MATERIALIZED VIEW`,
     plus a read-only **Administration** suite (database/relation sizes, active queries,
     idle-in-transaction sessions, locks/blocking queries, index usage, unused indexes, and table scans).
+
+---
+
+## Appearance & Customization
+
+- **Color Modes & Portal Sync:** Switch between **System**, **Light**, and **Dark** modes from the
+  header bar, **View** popover, or **Settings → Appearance** (`settings_theme.rs`). In **System**
+  mode, Mind listens to `org.freedesktop.portal.Settings` (`SettingChanged`) for live desktop
+  color-scheme updates.
+- **Scheme Presets & Custom Themes:** Pick `Default`, paired GtkSourceView style scheme presets
+  (`schemes.rs`), or create custom themes with either **Light & Dark** palettes or a **Single**
+  fixed variant. The **Appearance** builder provides live preview, WCAG contrast warnings, resettable
+  color variables, and `.toml` theme import/export stored in `$XDG_CONFIG_HOME/mind/themes/`.
+- **Workspace & Shortcuts:** Adjust workspace and SQL editor zoom (`70%`–`200%`), toggle panel and
+  toolbar visibility, and rebind keyboard shortcuts with duplicate detection in
+  **Settings → Shortcuts**.

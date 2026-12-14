@@ -22,7 +22,7 @@ flowchart TD
 
   subgraph Disk["Local Storage ($XDG_DATA_HOME / $XDG_CONFIG_HOME)"]
     Db["mind.db — Saved Profiles (No Passwords), History, Tabs"]
-    Ini["settings.ini — UI Preferences & Shortcuts"]
+    Ini["settings.ini & themes/*.toml — UI Preferences, Themes & Shortcuts"]
   end
 
   Pass -->|Stored when saved| Keyring

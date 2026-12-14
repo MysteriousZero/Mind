@@ -25,5 +25,6 @@ cargo run
 2. Press `Ctrl+O` (or open **File → Open**) anytime to search and reopen recent SQLite files or
    saved PostgreSQL connections.
 3. Use the **Schema Explorer** on the left to inspect tables, views, indexes, triggers, and types,
-   or open the **View** menu to toggle panels, adjust UI/editor zoom (`70%`–`200%`), and switch
-   between **System**, **Light**, and **Dark** themes.
+   open the **View** menu to toggle panels and adjust UI/editor zoom (`70%`–`200%`), and use
+   **Settings → Appearance** (`Ctrl+,`) to switch between **System**, **Light**, and **Dark**
+   modes, paired SQL scheme presets, or custom `.toml` themes.

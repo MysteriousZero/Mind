@@ -51,4 +51,5 @@ flowchart LR
 - **Layout & Persistence (`layout.rs`):** Computes topological table placement while preserving
   manually dragged card positions across schema refreshes.
 - **Interactive Canvas (`canvas.rs`, `renderer.rs`):** Supports click selection, node dragging, zoom
-  in/out/reset, panning, and jumping straight to table data or schema definitions.
+  in/out/reset, panning, jumping straight to table data or schema definitions, and live Cairo
+  palette updates matching the active Light/Dark mode and custom theme colors.

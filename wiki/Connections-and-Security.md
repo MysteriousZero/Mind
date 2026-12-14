@@ -32,4 +32,5 @@ network calls.
   active session only.
 - **Connection profiles & history:** Stored locally in `$XDG_DATA_HOME/mind/mind.db` with
   passwords stripped.
-- **Preferences & shortcuts:** Stored in `$XDG_CONFIG_HOME/mind/settings.ini`.
+- **Preferences, themes & shortcuts:** Stored in `$XDG_CONFIG_HOME/mind/settings.ini` and
+  `$XDG_CONFIG_HOME/mind/themes/*.toml`.

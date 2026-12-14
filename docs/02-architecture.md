@@ -49,13 +49,14 @@ flowchart TD
 
 ## Layer Responsibilities
 
-1. **`src/ui/`**: Owns GTK4 widgets, custom Adwaita CSS (`styles.rs`), theming (`theme.rs`),
-   menu popover (`app_menu.rs`, `view_menu.rs`), dialogs, workspace tabs, and the ERD Cairo renderer.
-   UI widgets communicate upward via callbacks and `gio::SimpleAction`s without directly running
-   database drivers.
+1. **`src/ui/`**: Owns GTK4 widgets, custom Adwaita CSS (`styles.rs`), theming (`theme/` —
+   `colors.rs`, `schemes.rs`, `mod.rs`), menu popover (`app_menu.rs`, `view_menu.rs`), dialogs,
+   workspace tabs, `Settings → Appearance` (`settings_theme.rs`), and the theme-aware ERD Cairo
+   renderer. UI widgets communicate upward via callbacks and `gio::SimpleAction`s without directly
+   running database drivers.
 2. **`src/app/`**: Connects GTK actions (`database.rs`, `query/`, `browse.rs`, `transaction.rs`,
-   `maintenance.rs`, `view.rs`) to `AppState`, persists preferences (`settings.ini`) and keybindings,
-   and coordinates workspace transitions cleanly.
+   `maintenance.rs`, `view.rs`) to `AppState`, persists preferences (`settings.ini`), custom themes
+   (`themes/*.toml`), and keybindings, and coordinates workspace transitions cleanly.
 3. **`src/services/`**: Framework-independent pure Rust logic for SQL lexing/formatting/completion/
    diagnostics/scope resolution, CSV delimiter/type inference, ERD graph construction/layout, and
    the dedicated background query worker thread (`DbSession`).

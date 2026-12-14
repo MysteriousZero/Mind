@@ -33,6 +33,11 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.
     export, and RFC 4180 CSV import.
   - Database maintenance (`ANALYZE`, `VACUUM`, `REINDEX`, `REFRESH MATERIALIZED VIEW`) and
     read-only PostgreSQL administration views.
-- **Customization:**
+- **Customization & Theming:**
   - Dedicated `View` popover controls (panel switches, workspace/editor zoom, System/Light/Dark
-    theme selector) and `Settings` workspace panel with shortcut rebinding.
+    selector) and `Settings` workspace panel with shortcut rebinding.
+  - Custom theme system (`src/ui/theme/`) supporting live `org.freedesktop.portal.Settings`
+    color-scheme tracking, auto-discovered paired GtkSourceView style scheme presets, a live
+    **Settings → Appearance** theme builder (Light & Dark or Single variant, contrast warnings,
+    duplicate/import/export `.toml` files in `$XDG_CONFIG_HOME/mind/themes/`), and theme-aware
+    styling across GTK widgets, dropdowns, and the ERD canvas.
