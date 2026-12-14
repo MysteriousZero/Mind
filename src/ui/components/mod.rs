@@ -1,0 +1,12 @@
+pub mod app_menu;
+pub mod connection_switcher;
+pub mod erd;
+pub mod find_replace_bar;
+pub mod header_bar;
+pub mod icon;
+pub mod results;
+pub mod results_history;
+pub mod sql_completion_popup;
+pub mod sql_diagnostics_controller;
+pub mod status_bar;
+pub mod view_menu;

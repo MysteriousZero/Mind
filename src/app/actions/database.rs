@@ -1,0 +1,381 @@
+use gtk::gio;
+use gtk::prelude::*;
+use gtk::{ApplicationWindow, Label, MenuButton};
+
+use crate::app::actions::connection_ops::ConnectionUiContext;
+use crate::app::actions::transaction::confirm_if_in_transaction;
+use crate::app::state::AppState;
+use crate::db::backend::BackendCapabilities;
+use crate::db::connections::ConnectionProfile;
+use crate::ui::components::connection_switcher::ConnectionSwitcher;
+use crate::ui::components::status_bar::TransactionControls;
+use crate::ui::dialogs::connect_dialog::show_connect_dialog;
+use crate::ui::dialogs::open_dialog::show_open_connection_dialog;
+use crate::ui::dialogs::postgres_dialog::show_postgres_connection_dialog;
+use crate::ui::dialogs::profile_dialog::show_sqlite_profile_dialog;
+use crate::ui::panels::editor::EditorPanel;
+use crate::ui::panels::results::ResultsPanel;
+use crate::ui::panels::schema_browser::SchemaBrowserPanel;
+
+pub fn sync_execution_actions(
+    window: &ApplicationWindow,
+    capabilities: Option<BackendCapabilities>,
+    running: bool,
+    has_tabs: bool,
+) {
+    let set_enabled = |name: &str, enabled: bool| {
+        if let Some(action) = window
+            .lookup_action(name)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(enabled);
+        }
+    };
+
+    let connected = capabilities.is_some();
+    let cap = capabilities.unwrap_or_default();
+
+    set_enabled("close-database", connected);
+    set_enabled("show-erd", connected);
+    set_enabled("db-integrity-check", connected && cap.integrity_check && !running);
+    set_enabled("db-quick-check", connected && cap.integrity_check && !running);
+    set_enabled("db-foreign-key-check", connected && cap.foreign_key_check && !running);
+    set_enabled("db-analyze", connected && cap.maintenance && !running);
+    set_enabled("db-vacuum", connected && cap.maintenance && !running);
+    set_enabled("db-vacuum-analyze", connected && cap.maintenance && !running);
+    set_enabled("db-reindex", connected && cap.maintenance && !running);
+    set_enabled(
+        "db-refresh-matview",
+        connected && cap.materialized_views && !running,
+    );
+    set_enabled("db-inspect-size", connected && cap.relation_sizes && !running);
+    set_enabled(
+        "db-inspect-relations",
+        connected && cap.relation_sizes && !running,
+    );
+    set_enabled(
+        "db-inspect-activity",
+        connected && cap.activity_monitoring && !running,
+    );
+    set_enabled(
+        "db-inspect-idle-tx",
+        connected && cap.activity_monitoring && !running,
+    );
+    set_enabled(
+        "db-inspect-locks",
+        connected && cap.activity_monitoring && !running,
+    );
+    set_enabled(
+        "db-inspect-table-scans",
+        connected && cap.activity_monitoring && !running,
+    );
+    set_enabled(
+        "db-inspect-index-usage",
+        connected && cap.activity_monitoring && !running,
+    );
+    set_enabled(
+        "db-inspect-unused-indexes",
+        connected && cap.activity_monitoring && !running,
+    );
+    set_enabled("db-backup", connected && cap.backup_restore && !running);
+    set_enabled("db-restore", connected && cap.backup_restore && !running);
+    set_enabled("db-import-csv", connected && cap.csv_import && !running);
+    set_enabled("run-query", connected && !running && has_tabs);
+    set_enabled("run-all-queries", connected && !running && has_tabs);
+    set_enabled("explain-query", connected && cap.explain_plan && !running && has_tabs);
+    set_enabled("stop-query", connected && cap.query_cancellation && running);
+    set_enabled("format-sql", has_tabs);
+    set_enabled("find", has_tabs);
+    set_enabled("replace", has_tabs);
+    set_enabled("go-to-definition", has_tabs);
+    set_enabled("save-query", connected && has_tabs);
+    set_enabled("close-query-tab", has_tabs);
+    if !connected || !cap.transactions || running {
+        set_enabled("tx-begin", false);
+        set_enabled("tx-commit", false);
+        set_enabled("tx-rollback", false);
+    }
+}
+
+pub fn install(
+    window: &ApplicationWindow,
+    state: &AppState,
+    tx_controls: &TransactionControls,
+    connection_label: &Label,
+    connection_button: &MenuButton,
+    status: &Label,
+    editor_panel: &EditorPanel,
+    results_panel: &ResultsPanel,
+    schema_panel: &SchemaBrowserPanel,
+) {
+    let ctx = ConnectionUiContext::new(
+        window.clone(),
+        state.clone(),
+        tx_controls.clone(),
+        connection_label.clone(),
+        status.clone(),
+        editor_panel.clone(),
+        results_panel.clone(),
+        schema_panel.clone(),
+    );
+
+    let switcher = ConnectionSwitcher::build_and_attach(connection_button);
+    {
+        let switcher_for_update = switcher.clone();
+        ctx.set_on_connections_changed(move |profiles, active_key| {
+            switcher_for_update.refresh(profiles, active_key);
+        });
+    }
+    let open_pg_dialog = {
+        move |ctx: &ConnectionUiContext,
+              original_key: Option<String>,
+              initial_name: Option<String>,
+              initial_cfg,
+              initial_error: Option<String>| {
+            let ctx_save = ctx.clone();
+            let ctx_conn = ctx.clone();
+            let orig_for_save = original_key.clone();
+            let registry = ctx.state.driver_registry.clone();
+
+            show_postgres_connection_dialog(
+                &ctx.window,
+                initial_name.as_deref(),
+                initial_cfg,
+                initial_error.as_deref(),
+                registry,
+                move |custom_name, cfg| {
+                    ctx_save.save_profile(orig_for_save.as_deref(), custom_name, &cfg);
+                },
+                move |res| {
+                    let ctx_switch = ctx_conn.clone();
+                    confirm_if_in_transaction(
+                        &ctx_conn.window,
+                        &ctx_conn.state,
+                        &ctx_conn.status,
+                        move || {
+                            ctx_switch.activate_backend(
+                                res.custom_name.as_deref(),
+                                &res.config,
+                                res.backend,
+                            );
+                        },
+                    );
+                },
+            );
+        }
+    };
+
+    let open_profile = {
+        let open_pg = open_pg_dialog;
+        move |ctx: &ConnectionUiContext, profile: &ConnectionProfile| {
+            if profile.driver == "postgres" {
+                let mut cfg = profile.to_connection_config();
+                let user = cfg.param("user").map(str::trim).unwrap_or("").to_string();
+                if !user.is_empty()
+                    && let Ok(Some(password)) =
+                        crate::db::keyring::lookup_password(&profile.key, &user)
+                {
+                    cfg = cfg.with_param("password", password);
+                    let ctx_switch = ctx.clone();
+                    let profile_clone = profile.clone();
+                    confirm_if_in_transaction(
+                        &ctx.window,
+                        &ctx.state,
+                        &ctx.status,
+                        move || {
+                            ctx_switch.status.set_text("Connecting to PostgreSQL…");
+                            let registry = ctx_switch.state.driver_registry.clone();
+                            let cfg_thread = cfg.clone();
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            std::thread::spawn(move || {
+                                let _ = tx.send(registry.connect(&cfg_thread));
+                            });
+
+                            let ctx_done = ctx_switch.clone();
+                            gtk::glib::timeout_add_local(
+                                std::time::Duration::from_millis(25),
+                                move || match rx.try_recv() {
+                                    Ok(Ok(backend)) => {
+                                        ctx_done.activate_backend(
+                                            Some(&profile_clone.name),
+                                            &cfg,
+                                            backend,
+                                        );
+                                        gtk::glib::ControlFlow::Break
+                                    }
+                                    Ok(Err(error)) => {
+                                        ctx_done.status.set_text("Connection failed");
+                                        open_pg(
+                                            &ctx_done,
+                                            Some(profile_clone.key.clone()),
+                                            Some(profile_clone.name.clone()),
+                                            Some(profile_clone.to_connection_config()),
+                                            Some(error.to_string()),
+                                        );
+                                        gtk::glib::ControlFlow::Break
+                                    }
+                                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                                        gtk::glib::ControlFlow::Continue
+                                    }
+                                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                                        ctx_done.status.set_text("Connection failed");
+                                        gtk::glib::ControlFlow::Break
+                                    }
+                                },
+                            );
+                        },
+                    );
+                    return;
+                }
+
+                open_pg(
+                    ctx,
+                    Some(profile.key.clone()),
+                    Some(profile.name.clone()),
+                    Some(cfg),
+                    None,
+                );
+            } else {
+                ctx.open_sqlite_path(std::path::Path::new(&profile.path), false);
+            }
+        }
+    };
+
+    {
+        let ctx_for_select = ctx.clone();
+        switcher.set_on_select(move |profile| {
+            open_profile(&ctx_for_select, profile);
+        });
+    }
+    {
+        let ctx_for_edit = ctx.clone();
+        let open_pg = open_pg_dialog;
+        switcher.set_on_edit(move |profile| {
+            if profile.driver == "postgres" {
+                open_pg(
+                    &ctx_for_edit,
+                    Some(profile.key.clone()),
+                    Some(profile.name.clone()),
+                    Some(profile.to_connection_config()),
+                    None,
+                );
+            } else {
+                let ctx_save = ctx_for_edit.clone();
+                let original_key = profile.key.clone();
+                show_sqlite_profile_dialog(&ctx_for_edit.window, profile.clone(), move |name, cfg| {
+                    ctx_save.save_profile(Some(&original_key), name, &cfg);
+                });
+            }
+        });
+    }
+    {
+        let ctx_for_pin = ctx.clone();
+        switcher.set_on_toggle_pin(move |key, pinned| {
+            ctx_for_pin.set_pinned(key, pinned);
+        });
+    }
+    {
+        let ctx_for_remove = ctx.clone();
+        switcher.set_on_remove(move |key| {
+            ctx_for_remove.remove_connection(key);
+        });
+    }
+    {
+        let ctx_for_welcome = ctx.clone();
+        editor_panel.set_on_open_recent(move |profile| {
+            open_profile(&ctx_for_welcome, profile);
+        });
+    }
+
+    // Open a recent file or saved server.
+    {
+        let open_action = gio::SimpleAction::new("open-connection", None);
+        let ctx_for_open = ctx.clone();
+        open_action.connect_activate(move |_, _| {
+            let ctx_selected = ctx_for_open.clone();
+            let active_key = ctx_for_open.state.connection_key.borrow().clone();
+            show_open_connection_dialog(
+                &ctx_for_open.window,
+                ctx_for_open.list_connections(),
+                active_key,
+                move |profile| {
+                    open_profile(&ctx_selected, &profile);
+                },
+            );
+        });
+        window.add_action(&open_action);
+    }
+
+    // Connect to a SQLite or PostgreSQL database.
+    {
+        let connect_action = gio::SimpleAction::new("connect-database", None);
+        let ctx_for_connect = ctx.clone();
+        connect_action.connect_activate(move |_, _| {
+            let ctx_sqlite = ctx_for_connect.clone();
+            let ctx_pg = ctx_for_connect.clone();
+            let registry = ctx_for_connect.state.driver_registry.clone();
+            show_connect_dialog(
+                &ctx_for_connect.window,
+                registry,
+                move |path, create_new| {
+                    ctx_sqlite.open_sqlite_path(&path, create_new);
+                },
+                move |res, save_conn| {
+                    let ctx_switch = ctx_pg.clone();
+                    confirm_if_in_transaction(
+                        &ctx_pg.window,
+                        &ctx_pg.state,
+                        &ctx_pg.status,
+                        move || {
+                            ctx_switch.activate_backend_with_save(
+                                res.custom_name.as_deref(),
+                                &res.config,
+                                res.backend,
+                                save_conn,
+                            );
+                        },
+                    );
+                },
+            );
+        });
+        window.add_action(&connect_action);
+    }
+
+    // Close active database.
+    {
+        let close_action = gio::SimpleAction::new("close-database", None);
+        close_action.set_enabled(false);
+        let ctx_for_close = ctx.clone();
+        close_action.connect_activate(move |_, _| {
+            let ctx_confirm = ctx_for_close.clone();
+            confirm_if_in_transaction(
+                &ctx_for_close.window,
+                &ctx_for_close.state,
+                &ctx_for_close.status,
+                move || {
+                    ctx_confirm.close_database();
+                },
+            );
+        });
+        window.add_action(&close_action);
+    }
+
+    ctx.refresh_connections();
+
+    // Recover the previous database workspace if enabled in preferences and exited while connected.
+    if state.preferences.borrow().restore_last_workspace {
+        let last_path = state
+            .editor_session
+            .borrow()
+            .as_ref()
+            .and_then(|store| store.last_connection_key().ok().flatten());
+        if let Some(path_str) = last_path {
+            let path = std::path::Path::new(&path_str);
+            if path.is_file() {
+                ctx.open_sqlite_path(path, false);
+            } else if let Some(store) = state.editor_session.borrow().as_ref() {
+                let _ = store.set_last_connection_key(None);
+            }
+        }
+    }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "mind"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+glib-build-tools="0.21"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_22"] }
+postgres = "0.19"
+rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-native-certs = "0.8.5"
+rustls-pemfile = "2.2.0"
+sourceview5 = "0.11.3"
+thiserror = "2.0.21"
+tokio-postgres-rustls = { version = "0.14.0", default-features = false, features = ["ring"] }

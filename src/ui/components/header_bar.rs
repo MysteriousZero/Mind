@@ -1,0 +1,71 @@
+use crate::ui::components::view_menu::ViewMenuPanel;
+use crate::ui::components::{app_menu, icon};
+use gtk::gio;
+use gtk::prelude::*;
+use gtk::{Application, Button, HeaderBar, Label, MenuButton};
+
+pub struct HeaderBarWidgets {
+    pub header: HeaderBar,
+    pub schema_button: Button,
+    pub results_button: Button,
+    pub theme_button: Button,
+    pub view_menu: Option<ViewMenuPanel>,
+}
+
+fn icon_button(icon_name: &str, tooltip: &str) -> Button {
+    let button = Button::new();
+
+    button.set_child(Some(&icon::image(icon_name)));
+    button.set_tooltip_text(Some(tooltip));
+    button.add_css_class("flat");
+
+    button
+}
+
+fn theme_button() -> Button {
+    icon_button("sun", "Switch to dark mode")
+}
+
+pub fn build(
+    menu_model: Option<&gio::MenuModel>,
+    application: Option<&Application>,
+) -> HeaderBarWidgets {
+    let header = HeaderBar::new();
+
+    header.set_show_title_buttons(true);
+    header.add_css_class("flat");
+
+    let menu_button = MenuButton::new();
+    menu_button.set_child(Some(&icon::image("menu")));
+    menu_button.set_tooltip_text(Some("Application menu"));
+    menu_button.add_css_class("flat");
+    let view_menu = if let Some(model) = menu_model {
+        let panel = ViewMenuPanel::build();
+        let popover = app_menu::build_popover(model, application, Some(&panel));
+        menu_button.set_popover(Some(&popover));
+        Some(panel)
+    } else {
+        None
+    };
+
+    header.pack_start(&menu_button);
+
+    let title = Label::new(Some("Mind"));
+    header.set_title_widget(Some(&title));
+
+    let schema_button = icon_button("panel-left", "Show Schema Browser");
+    let results_button = icon_button("panel-bottom", "Show Results Panel");
+    let theme_button = theme_button();
+
+    header.pack_end(&theme_button);
+    header.pack_end(&results_button);
+    header.pack_end(&schema_button);
+
+    HeaderBarWidgets {
+        header,
+        schema_button,
+        results_button,
+        theme_button,
+        view_menu,
+    }
+}
