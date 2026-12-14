@@ -1,0 +1,16 @@
+# Mind Engineering Context
+
+This directory is the canonical, versioned context for developers and AI coding agents. Read the
+documents relevant to a change before editing code, and update them when implementation facts,
+constraints, or architectural boundaries change. End-user instructions live in the
+[Wiki](https://github.com/SamsterZero/Mind/wiki) (mirrored in [`wiki/`](../wiki/)).
+
+| Document | Purpose |
+| --- | --- |
+| [Features & Workflows](01-features-and-workflows.md) | Implemented UI flows for SQLite and PostgreSQL |
+| [Architecture](02-architecture.md) | Layer boundaries, `DatabaseBackend`, and worker concurrency |
+| [Data Security & Privacy](03-data-security-and-privacy.md) | Trust boundaries, OS keyring isolation, and PostgreSQL TLS |
+| [SQL Tooling & ERD](04-sql-tooling-and-erd.md) | Dialect-aware lexer, formatter, diagnostics, completion, and ERD |
+| [Roadmap](05-roadmap.md) | Completed phases and upcoming DBMS engines |
+
+Contributor setup, `cargo` checks, and pull-request rules live in [CONTRIBUTING.md](../CONTRIBUTING.md).

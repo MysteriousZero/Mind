@@ -1,0 +1,51 @@
+name: Bug report
+description: Report broken behavior in SQL execution, schema exploration, ERD, data browsing, or UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug in Mind. For security vulnerabilities (credential leaks, TLS bypasses, or internal SQL injection), please use [private vulnerability reporting](https://github.com/SamsterZero/Mind/security/advisories/new) instead.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe what went wrong and what you expected to happen.
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Database engine
+      options:
+        - SQLite
+        - PostgreSQL
+        - UI / Editor (no database connected)
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Minimal SQL snippet, schema DDL, or UI steps that trigger the issue. Please omit passwords or sensitive data.
+      placeholder: |
+        1. Connect to SQLite / PostgreSQL...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, desktop/display server (Wayland/X11), GTK4 version, and commit/version.
+      placeholder: "e.g., Debian 13, KDE Wayland, GTK 4.16, main (abc1234)"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or terminal output
+      description: Paste any SQL error banner, diagnostic text, or cargo stderr (redact secrets).
+      render: text

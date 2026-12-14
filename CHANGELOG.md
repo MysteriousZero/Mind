@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to Mind will be documented in this file.
+
+The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - Unreleased
+
+### Added
+- **Multi-backend engine abstraction (`DatabaseBackend`, `DriverRegistry`, `DbSession`):**
+  - Bundled SQLite backend via `rusqlite` with online backup, restore, integrity checks, and
+    foreign-key violation inspection.
+  - PostgreSQL backend via `postgres` + `rustls` with configurable SSL modes (`disable`,
+    `prefer`, `require`, `verify-ca`, `verify-full`), optional Root CA PEM selection, and
+    OS keyring password storage via `org.freedesktop.secrets`.
+- **Connection management UX:**
+  - `Connect` (`Ctrl+K`) dialog with Devicon DBMS tabs (SQLite, PostgreSQL, and upcoming
+    engines) and `Open` (`Ctrl+O`) searchable recent/saved connection picker.
+  - Status bar connection switcher with pin, edit, and remove actions.
+- **Dialect-aware SQL workspace:**
+  - Multi-tab GtkSourceView 5 editor with dirty state tracking, session recovery, bind variable
+    prompts, find/replace, SQL formatting, local + server diagnostics, schema autocomplete, and
+    Go to Definition (`F12`).
+  - Transaction controls (`BEGIN`, `COMMIT`, `ROLLBACK`) with active transaction indicators and
+    confirmation guards.
+- **Schema Explorer & Interactive ERD:**
+  - Schema-grouped object trees for SQLite and PostgreSQL (including views, materialized views,
+    foreign tables, indexes, triggers, functions, procedures, sequences, and enums/domains).
+  - Interactive ERD tab with automatic layout, node dragging, panning, zooming, and schema
+    filtering.
+- **Data Browser, Import/Export & Maintenance:**
+  - Paginated data browser with sorting, search, inline editing, insert/delete dialogs, CSV/JSON
+    export, and RFC 4180 CSV import.
+  - Database maintenance (`ANALYZE`, `VACUUM`, `REINDEX`, `REFRESH MATERIALIZED VIEW`) and
+    read-only PostgreSQL administration views.
+- **Customization:**
+  - Dedicated `View` popover controls (panel switches, workspace/editor zoom, System/Light/Dark
+    theme selector) and `Settings` workspace panel with shortcut rebinding.

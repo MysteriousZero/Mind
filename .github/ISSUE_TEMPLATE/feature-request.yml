@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a new database workflow, SQL tooling improvement, or UI enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What database workflow or task is currently difficult or missing?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe how you expect Mind to behave in SQLite, PostgreSQL, or upcoming engines.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - SQL Editor / Autocomplete / Formatting
+        - Schema Explorer / ERD
+        - Data Browser / Import & Export
+        - Connection & Security (TLS / Keyring)
+        - Database Backend / New Engine
+        - UI / Shortcuts / Settings
+    validations:
+      required: true
