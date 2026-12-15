@@ -34,7 +34,8 @@ fn scan_number_literal(input: &str, start: usize) -> usize {
 fn scan_operator(input: &str, start: usize) -> (String, usize) {
     let rest = &input[start..];
     for multi in [
-        "->>", "#>>", "!~*", "->", "#>", "<=", ">=", "<>", "!=", "||", ":=", "@>", "<@", "~*", "!~",
+        "->>", "#>>", "!~*", "->", "#>", "<=", ">=", "<>", "!=", "||", ":=", "@>", "<@", "~*",
+        "!~", "&&",
     ] {
         if rest.starts_with(multi) {
             return (multi.to_string(), start + multi.len());
