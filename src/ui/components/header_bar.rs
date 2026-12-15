@@ -2,7 +2,7 @@ use crate::ui::components::view_menu::ViewMenuPanel;
 use crate::ui::components::{app_menu, icon};
 use gtk::gio;
 use gtk::prelude::*;
-use gtk::{Application, Button, HeaderBar, Label, MenuButton};
+use gtk::{Application, Box, Button, HeaderBar, Label, MenuButton, Orientation};
 
 pub struct HeaderBarWidgets {
     pub header: HeaderBar,
@@ -50,8 +50,15 @@ pub fn build(
 
     header.pack_start(&menu_button);
 
+    let title_box = Box::new(Orientation::Horizontal, 8);
+
+    let logo = icon::sized_image("mind-logo", 26);
     let title = Label::new(Some("Mind"));
-    header.set_title_widget(Some(&title));
+
+    title_box.append(&logo);
+    title_box.append(&title);
+
+    header.set_title_widget(Some(&title_box));
 
     let schema_button = icon_button("panel-left", "Show Schema Browser");
     let results_button = icon_button("panel-bottom", "Show Results Panel");

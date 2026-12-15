@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="100%" height="100%">
+  <defs>
+    <style>
+      .outline {
+        stroke: #14172b;
+        stroke-width: 14;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .brain-line {
+        fill: none;
+        stroke: #14172b;
+        stroke-width: 12;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .brain-main {
+        fill: #f96e8c;
+      }
+      .brain-lower {
+        fill: #f55f80;
+      }
+      .crown-base {
+        fill: #8592a6;
+      }
+      .crown-shade {
+        fill: #5d697d;
+      }
+    </style>
+
+    <!-- Clip paths for clean dual-tone shading on the crown -->
+    <clipPath id="left-blade-clip">
+      <path d="M 152,202 C 70,450 90,740 364,860 C 275,710 265,570 278,495 L 298,480 L 496,688 L 496,554 C 330,450 205,345 152,202 Z" />
+    </clipPath>
+    <clipPath id="right-blade-clip">
+      <path d="M 848,202 C 930,450 910,740 636,860 C 725,710 735,570 722,495 L 702,480 L 504,688 L 504,554 C 670,450 795,345 848,202 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- BRAIN -->
+  <g id="brain">
+    <!-- Lower Brain Lobes (Cerebellum) -->
+    <path class="brain-lower outline" d="M 285,540 C 265,640 280,715 310,715 C 365,715 410,670 430,625 Z" />
+    <path class="brain-lower outline" d="M 715,540 C 735,640 720,715 690,715 C 635,715 590,670 570,625 Z" />
+
+    <!-- Lower Lobe Folds -->
+    <path class="brain-line" d="M 286,600 C 325,595 360,610 385,632" />
+    <path class="brain-line" d="M 332,670 C 362,668 382,650 392,628" />
+    <path class="brain-line" d="M 714,600 C 675,595 640,610 615,632" />
+    <path class="brain-line" d="M 668,670 C 638,668 618,650 608,628" />
+
+    <!-- Main Left Hemisphere -->
+    <path class="brain-main outline" d="M 500,180 C 485,140 390,130 300,195 C 225,245 180,310 175,380 C 170,460 225,545 310,585 C 370,615 430,665 475,650 C 492,645 500,625 500,600 Z" />
+
+    <!-- Main Right Hemisphere -->
+    <path class="brain-main outline" d="M 500,180 C 515,140 610,130 700,195 C 775,245 820,310 825,380 C 830,460 775,545 690,585 C 630,615 570,665 525,650 C 508,645 500,625 500,600 Z" />
+
+    <!-- Left Hemisphere Folds (Simplified Icon Lines) -->
+    <path class="brain-line" d="M 342,238 C 365,205 405,215 415,260 C 425,305 465,335 495,330" />
+    <path class="brain-line" d="M 288,235 C 292,255 288,272 282,285" />
+    <path class="brain-line" d="M 305,335 C 325,300 370,305 385,345 C 405,355 430,350 442,332" />
+    <path class="brain-line" d="M 262,365 C 280,348 302,352 315,368" />
+    <path class="brain-line" d="M 398,412 C 415,425 425,445 422,468" />
+    <path class="brain-line" d="M 495,465 C 470,498 430,508 395,492" />
+
+    <!-- Right Hemisphere Folds (Simplified Icon Lines) -->
+    <path class="brain-line" d="M 518,248 C 538,245 542,272 522,278" />
+    <path class="brain-line" d="M 658,235 C 630,202 590,215 588,262 C 586,308 552,335 505,330" />
+    <path class="brain-line" d="M 718,242 C 702,262 708,288 728,295" />
+    <path class="brain-line" d="M 695,335 C 675,300 630,305 615,345 C 595,355 570,350 558,332" />
+    <path class="brain-line" d="M 738,365 C 720,348 698,352 685,368" />
+    <path class="brain-line" d="M 602,412 C 585,425 575,445 578,468" />
+    <path class="brain-line" d="M 505,465 C 530,498 570,508 605,492" />
+  </g>
+
+  <!-- METAL CROWN (M-VISOR) -->
+  <g id="crown">
+    <!-- Left Blade -->
+    <g clip-path="url(#left-blade-clip)">
+      <rect x="70" y="190" width="440" height="680" class="crown-base" />
+      <!-- Dual-tone abstract shading -->
+      <path class="crown-shade" d="M 152,202 C 115,430 140,680 364,860 L 70,860 L 70,202 Z" />
+      <polygon class="crown-shade" points="280,445 496,618 496,688 280,500" />
+    </g>
+    <path class="outline" fill="none" d="M 152,202 C 70,450 90,740 364,860 C 275,710 265,570 278,495 L 298,480 L 496,688 L 496,554 C 330,450 205,345 152,202 Z" />
+
+    <!-- Right Blade -->
+    <g clip-path="url(#right-blade-clip)">
+      <rect x="490" y="190" width="440" height="680" class="crown-base" />
+      <!-- Dual-tone abstract shading -->
+      <path class="crown-shade" d="M 848,202 C 885,430 860,680 636,860 L 930,860 L 930,202 Z" />
+      <polygon class="crown-shade" points="720,445 504,618 504,688 720,500" />
+    </g>
+    <path class="outline" fill="none" d="M 848,202 C 930,450 910,740 636,860 C 725,710 735,570 722,495 L 702,480 L 504,688 L 504,554 C 670,450 795,345 848,202 Z" />
+  </g>
+</svg>

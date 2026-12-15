@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
     <gresource prefix="/dev/samsterzero/mind/icons">
+        <file alias="scalable/actions/mind-logo-symbolic.svg">icons/mind-logo.svg</file>
         <file alias="scalable/actions/database-symbolic.svg">icons/database.svg</file>
         <file alias="scalable/actions/folder-symbolic.svg">icons/folder.svg</file>
         <file alias="scalable/actions/table-symbolic.svg">icons/table.svg</file>
