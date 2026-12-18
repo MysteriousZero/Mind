@@ -1,0 +1,64 @@
+
+name: mind-db-client
+base: core26
+version: '0.1.0'
+summary: A lean, local-first desktop SQL database client
+description: |
+  Mind is a desktop database client built with Rust, GTK4, and GtkSourceView.
+  It provides a focused workspace for working with SQLite and PostgreSQL
+  databases, including SQL editing, schema exploration, ERD, and data browsing.
+
+grade: stable
+confinement: strict
+license: MIT
+website: https://github.com/SamsterZero/Mind
+source-code: https://github.com/SamsterZero/Mind
+issues: https://github.com/SamsterZero/Mind/issues
+icon: data/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg
+
+platforms:
+  amd64:
+    build-on: [amd64]
+    build-for: amd64
+  arm64:
+    build-on: [arm64]
+    build-for: arm64
+
+apps:
+  mind-db-client:
+    command: bin/mind
+    extensions: [gnome]
+    desktop: usr/share/applications/dev.samsterzero.mind.desktop
+    common-id: dev.samsterzero.mind
+    plugs:
+      - home
+      - network
+      - removable-media
+      - gsettings
+
+parts:
+  mind:
+    plugin: rust
+    source: .
+    rust-channel: stable
+    build-packages:
+      - pkg-config
+      - libgtksourceview-5-dev
+    stage-packages:
+      - libgtksourceview-5-0
+    override-build: |
+      craftctl default
+
+      install -Dm644 \
+        "$CRAFT_PART_SRC/data/dev.samsterzero.mind.desktop" \
+        "$CRAFT_PART_INSTALL/usr/share/applications/dev.samsterzero.mind.desktop"
+
+      install -Dm644 \
+        "$CRAFT_PART_SRC/data/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg" \
+        "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg"
+
+slots:
+  mind:
+    interface: dbus
+    bus: session
+    name: dev.samsterzero.mind
