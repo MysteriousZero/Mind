@@ -80,13 +80,89 @@ jobs:
           upload-artifact: true
           verbose: true
 
+  build-rpm:
+    name: Build RPM (${{ matrix.variant.arch }})
+    runs-on: ${{ matrix.variant.runner }}
+
+    container:
+      image: fedora:44
+
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build RPM
+        shell: bash
+        run: |
+          dnf install -y \
+            gcc \
+            gcc-c++ \
+            make \
+            curl \
+            binutils \
+            rpm \
+            pkgconf-pkg-config \
+            gtk4-devel \
+            gtksourceview5-devel
+
+          test "$(uname -m)" = "${{ matrix.variant.arch }}"
+
+          curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal
+
+          source "$HOME/.cargo/env"
+
+          rustc --version
+          cargo --version
+
+          pkg-config --modversion gtk4 gtksourceview-5
+
+          cargo build --locked --release
+
+          cargo install cargo-generate-rpm \
+            --version 0.21.1 \
+            --locked
+
+          strip -s target/release/mind
+
+          cargo generate-rpm
+
+          mkdir -p dist
+
+          cp target/generate-rpm/*.rpm \
+            "dist/mind-${GITHUB_REF_NAME}-${{ matrix.variant.arch }}.rpm"
+
+          rpm -qp --info dist/*.rpm
+          rpm -qp --requires dist/*.rpm
+
+          test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = "${{ matrix.variant.arch }}"
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-rpm-${{ matrix.variant.arch }}
+          path: dist/*.rpm
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: build-flatpak
+    needs:
+      - build-flatpak
+      - build-rpm
+
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download both Flatpak bundles
+      - name: Download all packages
         uses: actions/download-artifact@v4
         with:
           pattern: mind-*
@@ -102,3 +178,5 @@ jobs:
           files: |
             dist/mind-${{ github.ref_name }}-x86_64.flatpak
             dist/mind-${{ github.ref_name }}-aarch64.flatpak
+            dist/mind-${{ github.ref_name }}-x86_64.rpm
+            dist/mind-${{ github.ref_name }}-aarch64.rpm
