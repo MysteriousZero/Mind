@@ -47,7 +47,7 @@ jobs:
           $env:Path = "C:\msys64\usr\bin;$env:Path"
 
           uvx gvsbuild build `
-            --vs-ver 18 `
+            --vs-ver vs2026 `
             --use-env `
             --ninja-opts -j2 `
             gtk4 gtksourceview5 adwaita-icon-theme
@@ -67,6 +67,13 @@ jobs:
             mingw-w64-clang-aarch64-gtksourceview5
             mingw-w64-clang-aarch64-adwaita-icon-theme
             mingw-w64-clang-aarch64-gdk-pixbuf2
+
+      - name: Resolve MSYS2 installation path
+        if: matrix.arch == 'ARM64'
+        id: msys2-path
+        shell: msys2 {0}
+        run: |
+          echo "root=$(cygpath -w /clangarm64)" >> "$GITHUB_OUTPUT"
 
       - name: Build Mind x64
         if: matrix.arch == 'x64'
@@ -124,7 +131,7 @@ jobs:
             }
           }
           else {
-            $msysRoot = "C:\msys64\clangarm64"
+            $msysRoot = "${{ steps.msys2-path.outputs.root }}"
 
             New-Item -ItemType Directory -Force -Path "$gtkPackage\bin" | Out-Null
 
