@@ -1,0 +1,53 @@
+
+name: Build Snap
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Snap (${{ matrix.variant.arch }})
+    runs-on: ${{ matrix.variant.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify architecture
+        run: |
+          test "$(uname -m)" = "${{ matrix.variant.arch }}"
+
+      - name: Set Snap version from release tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sed -i "s/^version: .*/version: '${version}'/" snap/snapcraft.yaml
+
+      - name: Build Snap
+        id: snapcraft
+        uses: snapcore/action-build@v1
+
+      - name: Prepare Snap artifact
+        run: |
+          mkdir -p dist
+
+          cp "${{ steps.snapcraft.outputs.snap }}" \
+            "dist/mind-${GITHUB_REF_NAME}-${{ matrix.variant.arch }}.snap"
+
+      - name: Upload Snap artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-snap-${{ matrix.variant.arch }}
+          path: dist/*.snap
+          if-no-files-found: error
