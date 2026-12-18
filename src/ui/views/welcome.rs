@@ -1,7 +1,7 @@
 use crate::db::connections::ConnectionProfile;
 use crate::ui::components::icon;
 use gtk::prelude::*;
-use gtk::{Align, Box as GtkBox, Button, Label, Orientation};
+use gtk::{Align, Box as GtkBox, Button, Image, Label, Orientation};
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
@@ -11,6 +11,7 @@ type OpenRecentCallback = Rc<RefCell<Option<Rc<dyn Fn(&ConnectionProfile)>>>>;
 #[derive(Clone)]
 pub struct WelcomeView {
     pub root: GtkBox,
+    logo: Image,
     title_label: Label,
     subtitle_label: Label,
     db_actions_box: GtkBox,
@@ -25,6 +26,9 @@ pub struct WelcomeView {
 impl WelcomeView {
     pub fn set_connected(&self, connected: bool) {
         if connected {
+            self.logo.set_icon_name(Some("database-symbolic"));
+            self.logo.set_pixel_size(40);
+            self.logo.add_css_class("dim-label");
             self.title_label.set_text("No Query Tabs Open");
             self.subtitle_label.set_text(
                 "Open a SQL query tab or double-click a table in the explorer to browse rows.",
@@ -36,6 +40,9 @@ impl WelcomeView {
             self.shortcuts_label
                 .set_text("Ctrl+T  New Query   ·   Ctrl+O  Open");
         } else {
+            self.logo.set_icon_name(Some(crate::app::APP_ID));
+            self.logo.set_pixel_size(56);
+            self.logo.remove_css_class("dim-label");
             self.title_label.set_text("Welcome to Mind");
             self.subtitle_label
                 .set_text("Open a recent connection or connect to SQLite or PostgreSQL.");
@@ -136,8 +143,8 @@ pub fn build() -> WelcomeView {
     root.set_margin_top(24);
     root.set_margin_bottom(24);
 
-    let logo = icon::sized_image("database", 40);
-    logo.add_css_class("dim-label");
+    let logo = Image::from_icon_name(crate::app::APP_ID);
+    logo.set_pixel_size(56);
 
     let title_label = Label::new(None);
     title_label.add_css_class("title-2");
@@ -199,6 +206,7 @@ pub fn build() -> WelcomeView {
 
     let view = WelcomeView {
         root,
+        logo,
         title_label,
         subtitle_label,
         db_actions_box,

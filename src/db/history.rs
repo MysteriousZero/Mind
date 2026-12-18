@@ -2,6 +2,7 @@ use crate::db::error::DbResult;
 use rusqlite::{Connection, params};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct HistoryEntry {
@@ -36,6 +37,7 @@ impl HistoryStore {
 
     pub fn open_path(path: impl AsRef<Path>) -> DbResult<Self> {
         let connection = Connection::open(path)?;
+        connection.busy_timeout(Duration::from_secs(2))?;
         Self::init(connection)
     }
 

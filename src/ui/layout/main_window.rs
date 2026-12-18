@@ -7,8 +7,8 @@ pub fn build(application: &Application) {
     let window = ApplicationWindow::builder()
         .application(application)
         .title("Mind")
-        .default_width(1200)
-        .default_height(800)
+        .default_width(1280)
+        .default_height(640)
         .build();
 
     // Export the shared menubar only under X11 (KDE Global Menu via GDK_BACKEND=x11);

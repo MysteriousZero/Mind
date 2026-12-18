@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Mind
+Comment=Minimal SQL database client
+Exec=mind
+Icon=dev.samsterzero.mind
+Terminal=false
+Type=Application
+Categories=Development;Database;
+StartupWMClass=dev.samsterzero.mind

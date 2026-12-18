@@ -500,6 +500,16 @@ mod tests {
     use super::{SqlDialect, format_sql};
 
     #[test]
+    fn preserves_postgres_range_overlap_operator() {
+        let raw = "SELECT * FROM reservations WHERE reservation_period && '[2026-12-15,2026-12-20)'::tsrange;";
+
+        let formatted = format_sql(SqlDialect::PostgreSql, raw);
+
+        assert!(formatted.contains("reservation_period &&"));
+        assert!(!formatted.contains("& &"));
+    }
+
+    #[test]
     fn formats_select_with_clauses_and_between() {
         let raw = "select id, u.name, count(*) from users u left join orders o on o.user_id = u.id where u.age between 18 and 65 and u.active = 1 order by u.id desc limit 50;";
         let expected = "\

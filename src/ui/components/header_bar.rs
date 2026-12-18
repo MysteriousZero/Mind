@@ -33,6 +33,7 @@ pub fn build(
     let header = HeaderBar::new();
 
     header.set_show_title_buttons(true);
+    header.set_decoration_layout(Some(":minimize,maximize,close"));
     header.add_css_class("flat");
 
     let menu_button = MenuButton::new();
