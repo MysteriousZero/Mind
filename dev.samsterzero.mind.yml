@@ -1,0 +1,46 @@
+
+app-id: dev.samsterzero.mind
+runtime: org.gnome.Platform
+runtime-version: "50"
+sdk: org.gnome.Sdk
+command: mind
+
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+
+modules:
+  # GtkSourceView is not provided by the GNOME runtime.
+  - name: gtksourceview
+    buildsystem: meson
+    config-opts:
+      - -Dvapi=false
+    sources:
+      - type: git
+        url: https://gitlab.gnome.org/GNOME/gtksourceview.git
+        tag: 5.20.0
+
+  # Mind application
+  - name: mind
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/mind/cargo
+        CARGO_NET_OFFLINE: "true"
+    build-commands:
+      - cargo build --release --locked --offline
+      - install -Dm755 target/release/mind /app/bin/mind
+      - install -Dm644 data/dev.samsterzero.mind.desktop /app/share/applications/dev.samsterzero.mind.desktop
+      - install -Dm644 data/dev.samsterzero.mind.metainfo.xml /app/share/metainfo/dev.samsterzero.mind.metainfo.xml
+      - install -Dm644 data/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg /app/share/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg
+    sources:
+      - type: dir
+        path: .
+      - cargo-sources.json
