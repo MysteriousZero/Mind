@@ -1,0 +1,273 @@
+
+name: Windows
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-x64:
+    name: Build Windows x64
+    runs-on: windows-2025
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build GTK runtime
+        shell: pwsh
+        run: |
+          $env:Path = "C:\msys64\usr\bin;$env:Path"
+
+          uvx gvsbuild build `
+            --use-env `
+            --ninja-opts -j2 `
+            gtk4 gtksourceview5 adwaita-icon-theme
+
+      - name: Build Mind
+        shell: pwsh
+        run: |
+          $gtkRoot = "C:\gtk-build\gtk\x64\release"
+
+          $env:Path = "C:\msys64\usr\bin;$gtkRoot\bin;$env:Path"
+          $env:PKG_CONFIG_PATH = "$gtkRoot\lib\pkgconfig"
+          $env:LIB = "$gtkRoot\lib;$env:LIB"
+
+          cargo build --locked --release --target x86_64-pc-windows-msvc
+
+      - name: Package portable application
+        shell: pwsh
+        run: |
+          $gtkRoot = "C:\gtk-build\gtk\x64\release"
+          $packageName = "mind-${{ github.ref_name }}-x86_64-windows"
+          $packageRoot = "dist\$packageName"
+          $gtkPackage = "$packageRoot\gtk"
+
+          New-Item -ItemType Directory -Force -Path $gtkPackage | Out-Null
+
+          Copy-Item `
+            "target\x86_64-pc-windows-msvc\release\mind.exe" `
+            "$packageRoot\mind.exe"
+
+          foreach ($directory in @("bin", "lib", "share", "etc")) {
+            $source = Join-Path $gtkRoot $directory
+
+            if (Test-Path $source) {
+              Copy-Item $source -Destination $gtkPackage -Recurse
+            }
+          }
+
+          @'
+          $ErrorActionPreference = "Stop"
+
+          $gtkRoot = Join-Path $PSScriptRoot "gtk"
+          $env:PATH = "$gtkRoot\bin;$env:PATH"
+          $env:GTK_DATA_PREFIX = $gtkRoot
+          $env:GTK_EXE_PREFIX = $gtkRoot
+          $env:GSETTINGS_SCHEMA_DIR = "$gtkRoot\share\glib-2.0\schemas"
+
+          $loaderDirectory = "$gtkRoot\lib\gdk-pixbuf-2.0\2.10.0\loaders"
+          $loaderQuery = "$gtkRoot\bin\gdk-pixbuf-query-loaders.exe"
+          $loaderCache = "$gtkRoot\lib\gdk-pixbuf-2.0\2.10.0\loaders.cache"
+
+          if ((Test-Path $loaderQuery) -and (Test-Path $loaderDirectory)) {
+              $loaders = @(
+                  Get-ChildItem $loaderDirectory -Filter "*.dll" |
+                  ForEach-Object { $_.FullName }
+              )
+
+              if ($loaders.Count -gt 0) {
+                  & $loaderQuery @loaders |
+                      Set-Content -Path $loaderCache -Encoding ascii
+              }
+          }
+
+          $env:GDK_PIXBUF_MODULE_FILE = $loaderCache
+
+          & (Join-Path $PSScriptRoot "mind.exe") @args
+          exit $LASTEXITCODE
+          '@ | Set-Content "$packageRoot\Mind.ps1" -Encoding utf8
+
+          @'
+          @echo off
+          powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0Mind.ps1" %*
+          exit /b %ERRORLEVEL%
+          '@ | Set-Content "$packageRoot\Mind.bat" -Encoding ascii
+
+          Compress-Archive `
+            -Path "$packageRoot\*" `
+            -DestinationPath "dist\$packageName.zip" `
+            -CompressionLevel Optimal
+
+      - name: Upload Windows x64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-${{ github.ref_name }}-x86_64-windows
+          path: dist/mind-${{ github.ref_name }}-x86_64-windows.zip
+          if-no-files-found: error
+
+  build-arm64:
+    name: Build Windows ARM64
+    runs-on: windows-11-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-gnullvm
+
+      - name: Set up MSYS2 ARM64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          update: true
+          cache: true
+          install: >-
+            mingw-w64-clang-aarch64-clang
+            mingw-w64-clang-aarch64-pkgconf
+            mingw-w64-clang-aarch64-gtk4
+            mingw-w64-clang-aarch64-gtksourceview5
+            mingw-w64-clang-aarch64-adwaita-icon-theme
+            mingw-w64-clang-aarch64-gdk-pixbuf2
+
+      - name: Build Mind
+        shell: msys2 {0}
+        env:
+          CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER: clang
+          CC_aarch64_pc_windows_gnullvm: clang
+          AR_aarch64_pc_windows_gnullvm: llvm-ar
+          PKG_CONFIG_ALLOW_CROSS: "1"
+          PKG_CONFIG_PATH: /clangarm64/lib/pkgconfig
+        run: |
+          cargo build --locked --release --target aarch64-pc-windows-gnullvm
+
+      - name: Package portable application
+        shell: pwsh
+        run: |
+          $msysRoot = "C:\msys64\clangarm64"
+          $packageName = "mind-${{ github.ref_name }}-aarch64-windows"
+          $packageRoot = "dist\$packageName"
+          $gtkPackage = "$packageRoot\gtk"
+
+          New-Item -ItemType Directory -Force -Path "$gtkPackage\bin" | Out-Null
+
+          Copy-Item `
+            "target\aarch64-pc-windows-gnullvm\release\mind.exe" `
+            "$packageRoot\mind.exe"
+
+          # Include the runtime DLLs, not the compiler toolchain.
+          Get-ChildItem "$msysRoot\bin" -Filter "*.dll" |
+            Copy-Item -Destination "$gtkPackage\bin"
+
+          # Runtime utilities needed for GdkPixbuf initialization.
+          foreach ($tool in @(
+            "gdk-pixbuf-query-loaders.exe"
+          )) {
+            $source = Join-Path "$msysRoot\bin" $tool
+
+            if (Test-Path $source) {
+              Copy-Item $source "$gtkPackage\bin"
+            }
+          }
+
+          # GTK and GtkSourceView runtime modules.
+          foreach ($directory in @(
+            "gtk-4.0",
+            "gdk-pixbuf-2.0",
+            "gtksourceview-5"
+          )) {
+            $source = Join-Path "$msysRoot\lib" $directory
+
+            if (Test-Path $source) {
+              Copy-Item $source "$gtkPackage\lib" -Recurse
+            }
+          }
+
+          # Runtime data: schemas, icons, themes and language definitions.
+          foreach ($directory in @(
+            "glib-2.0\schemas",
+            "gtk-4.0",
+            "icons",
+            "themes",
+            "gtksourceview-5"
+          )) {
+            $source = Join-Path "$msysRoot\share" $directory
+
+            if (Test-Path $source) {
+              $destination = Join-Path "$gtkPackage\share" $directory
+              New-Item -ItemType Directory -Force `
+                -Path (Split-Path $destination) | Out-Null
+
+              Copy-Item $source $destination -Recurse
+            }
+          }
+
+          # Include GTK configuration if available.
+          if (Test-Path "$msysRoot\etc\gtk-4.0") {
+            New-Item -ItemType Directory -Force `
+              -Path "$gtkPackage\etc" | Out-Null
+
+            Copy-Item "$msysRoot\etc\gtk-4.0" "$gtkPackage\etc" -Recurse
+          }
+
+          @'
+          $ErrorActionPreference = "Stop"
+
+          $gtkRoot = Join-Path $PSScriptRoot "gtk"
+          $env:PATH = "$gtkRoot\bin;$env:PATH"
+          $env:GTK_DATA_PREFIX = $gtkRoot
+          $env:GTK_EXE_PREFIX = $gtkRoot
+          $env:GSETTINGS_SCHEMA_DIR = "$gtkRoot\share\glib-2.0\schemas"
+
+          $loaderDirectory = "$gtkRoot\lib\gdk-pixbuf-2.0\2.10.0\loaders"
+          $loaderQuery = "$gtkRoot\bin\gdk-pixbuf-query-loaders.exe"
+          $loaderCache = "$gtkRoot\lib\gdk-pixbuf-2.0\2.10.0\loaders.cache"
+
+          if ((Test-Path $loaderQuery) -and (Test-Path $loaderDirectory)) {
+              $loaders = @(
+                  Get-ChildItem $loaderDirectory -Filter "*.dll" |
+                  ForEach-Object { $_.FullName }
+              )
+
+              if ($loaders.Count -gt 0) {
+                  & $loaderQuery @loaders |
+                      Set-Content -Path $loaderCache -Encoding ascii
+              }
+          }
+
+          $env:GDK_PIXBUF_MODULE_FILE = $loaderCache
+
+          & (Join-Path $PSScriptRoot "mind.exe") @args
+          exit $LASTEXITCODE
+          '@ | Set-Content "$packageRoot\Mind.ps1" -Encoding utf8
+
+          @'
+          @echo off
+          powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0Mind.ps1" %*
+          exit /b %ERRORLEVEL%
+          '@ | Set-Content "$packageRoot\Mind.bat" -Encoding ascii
+
+          Compress-Archive `
+            -Path "$packageRoot\*" `
+            -DestinationPath "dist\$packageName.zip" `
+            -CompressionLevel Optimal
+
+      - name: Upload Windows ARM64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-${{ github.ref_name }}-aarch64-windows
+          path: dist/mind-${{ github.ref_name }}-aarch64-windows.zip
+          if-no-files-found: error
