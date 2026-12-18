@@ -1,5 +1,6 @@
 use crate::db::backend::{ConnectionConfig, DatabaseBackend};
 use crate::db::error::{DbError, DbResult};
+use crate::db::mysql::MySqlBackend;
 use crate::db::postgres::PostgresBackend;
 use crate::db::sqlite::SqliteBackend;
 use std::collections::HashMap;
@@ -28,6 +29,7 @@ impl DriverRegistry {
         let mut registry = Self::new();
         registry.register("sqlite", "SQLite", SqliteBackend::connect);
         registry.register("postgres", "PostgreSQL", PostgresBackend::connect);
+        registry.register("mysql", "MySQL", MySqlBackend::connect);
         registry
     }
 
@@ -83,7 +85,11 @@ mod tests {
         let registry = DriverRegistry::with_builtin_drivers();
         assert_eq!(
             registry.supported_drivers(),
-            vec![("postgres", "PostgreSQL"), ("sqlite", "SQLite")]
+            vec![
+                ("mysql", "MySQL"),
+                ("postgres", "PostgreSQL"),
+                ("sqlite", "SQLite")
+            ]
         );
 
         let backend = registry
