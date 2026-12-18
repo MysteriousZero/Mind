@@ -1,3 +1,4 @@
+
 [package]
 name = "mind"
 version = "0.1.0"
@@ -8,9 +9,10 @@ repository = "https://github.com/SamsterZero/Mind"
 readme = "README.md"
 keywords = ["database", "sql", "sqlite", "postgresql", "gtk4"]
 categories = ["database", "development-tools", "gui"]
+authors = ["SamsterZero"]
 
 [build-dependencies]
-glib-build-tools="0.22"
+glib-build-tools = "0.22"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_22"] }
@@ -36,4 +38,18 @@ assets = [
 
 [package.metadata.generate-rpm.requires]
 gtk4 = ">= 4.22"
-gtksourceview5 = "*"
+gtksourceview5 = ">= 5.4"
+
+[package.metadata.deb]
+name = "mind"
+section = "utils"
+priority = "optional"
+depends = "$auto, libgtk-4-1 (>= 4.22), libgtksourceview-5-0 (>= 5.4)"
+copyright = "Copyright 2026 SamsterZero"
+
+assets = [
+    { source = "target/release/mind", dest = "/usr/bin/mind", mode = "755" },
+    { source = "data/dev.samsterzero.mind.desktop", dest = "/usr/share/applications/dev.samsterzero.mind.desktop", mode = "644" },
+    { source = "data/dev.samsterzero.mind.metainfo.xml", dest = "/usr/share/metainfo/dev.samsterzero.mind.metainfo.xml", mode = "644" },
+    { source = "data/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg", dest = "/usr/share/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg", mode = "644" },
+]
