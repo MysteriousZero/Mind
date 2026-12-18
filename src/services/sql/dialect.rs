@@ -6,6 +6,7 @@ pub enum SqlDialect {
     #[default]
     Sqlite,
     PostgreSql,
+    MySql,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +38,7 @@ impl SqlDialect {
     pub fn from_driver_id(driver_id: &str) -> Self {
         match driver_id {
             "postgres" => Self::PostgreSql,
+            "mysql" => Self::MySql,
             _ => Self::Sqlite,
         }
     }

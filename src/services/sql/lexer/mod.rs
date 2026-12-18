@@ -1,3 +1,4 @@
+mod mysql;
 mod postgres;
 mod sqlite;
 
@@ -65,6 +66,7 @@ pub fn strip_identifier_quotes(dialect: SqlDialect, raw: &str) -> String {
     match dialect {
         SqlDialect::Sqlite => sqlite::strip_quoted_ident(trimmed),
         SqlDialect::PostgreSql => postgres::strip_quoted_ident(trimmed),
+        SqlDialect::MySql => mysql::strip_quoted_ident(trimmed),
     }
 }
 
@@ -192,6 +194,7 @@ pub(super) fn next_lexeme(dialect: SqlDialect, sql: &str, start: usize) -> RawLe
     match dialect {
         SqlDialect::Sqlite => sqlite::next_lexeme(sql, start),
         SqlDialect::PostgreSql => postgres::next_lexeme(sql, start),
+        SqlDialect::MySql => mysql::next_lexeme(sql, start),
     }
 }
 
@@ -225,9 +228,11 @@ fn scan_sql_statements(dialect: SqlDialect, sql: &str, cursor: Option<usize>) ->
 
     let mut sqlite_tracker = sqlite::SqliteStatementTracker::default();
     let mut pg_tracker = postgres::PostgresStatementTracker::default();
+    let mut mysql_tracker = mysql::MySqlStatementTracker::default();
     let tracker: &mut dyn StatementTracker = match dialect {
         SqlDialect::Sqlite => &mut sqlite_tracker,
         SqlDialect::PostgreSql => &mut pg_tracker,
+        SqlDialect::MySql => &mut mysql_tracker,
     };
 
     let push_span = |spans: &mut Vec<StatementSpan>,

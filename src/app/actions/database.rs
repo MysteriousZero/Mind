@@ -332,6 +332,25 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                         },
                     );
                 },
+                {
+                    let ctx_mysql = ctx_for_connect.clone();
+                    move |res, save_conn| {
+                        let ctx_switch = ctx_mysql.clone();
+                        confirm_if_in_transaction(
+                            &ctx_mysql.window,
+                            &ctx_mysql.state,
+                            &ctx_mysql.status,
+                            move || {
+                                ctx_switch.activate_backend_with_save(
+                                    res.custom_name.as_deref(),
+                                    &res.config,
+                                    res.backend,
+                                    save_conn,
+                                );
+                            },
+                        );
+                    }
+                },
             );
         });
         window.add_action(&connect_action);

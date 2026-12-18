@@ -1,3 +1,4 @@
+mod mysql;
 mod postgres;
 mod sqlite;
 
@@ -7,6 +8,7 @@ pub fn config_for(dialect: SqlDialect) -> &'static SqlDialectConfig {
     match dialect {
         SqlDialect::Sqlite => &sqlite::SQLITE_CONFIG,
         SqlDialect::PostgreSql => &postgres::POSTGRES_CONFIG,
+        SqlDialect::MySql => &mysql::MYSQL_CONFIG,
     }
 }
 
@@ -127,5 +129,6 @@ pub fn is_sql_keyword_for(dialect: SqlDialect, upper: &str) -> bool {
     match dialect {
         SqlDialect::Sqlite => sqlite::is_sqlite_keyword(upper),
         SqlDialect::PostgreSql => postgres::is_postgres_keyword(upper),
+        SqlDialect::MySql => mysql::is_mysql_keyword(upper),
     }
 }
