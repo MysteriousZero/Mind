@@ -1,15 +1,27 @@
-# Rust
+# Rust build output
 /target/
 
-# Environment variables
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# IDE
+# Flatpak build output
+.flatpak-builder/
+build-dir/
+repo/
+
+# Packaging output
+/dist/
+
+# IDE and editor
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
 
 # OS
 .DS_Store
 Thumbs.db
+.directory

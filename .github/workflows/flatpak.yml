@@ -1,0 +1,46 @@
+
+name: Build Flatpak
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Flatpak (${{ matrix.variant.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+
+    runs-on: ${{ matrix.variant.runner }}
+
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
+      options: --privileged
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download generated Cargo sources
+        uses: actions/download-artifact@v4
+        with:
+          name: cargo-sources
+          path: .
+
+      - name: Build Flatpak
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: dev.samsterzero.mind.yml
+          arch: ${{ matrix.variant.arch }}
+          bundle: mind-${{ github.ref_name }}-${{ matrix.variant.arch }}.flatpak
+          artifact-name: mind-${{ matrix.variant.arch }}
+          upload-artifact: true
+          verbose: true
