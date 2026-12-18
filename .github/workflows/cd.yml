@@ -42,51 +42,34 @@ jobs:
           if-no-files-found: error
 
   build-flatpak:
-    name: Build Flatpak (${{ matrix.variant.arch }})
+    name: Build Flatpak
     needs: generate-cargo-sources
+    uses: ./.github/workflows/flatpak.yml
 
-    strategy:
-      fail-fast: false
-      matrix:
-        variant:
-          - arch: x86_64
-            runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
+  build-rpm:
+    name: Build RPM
+    uses: ./.github/workflows/rpm.yml
 
-    runs-on: ${{ matrix.variant.runner }}
+  build-snap:
+    name: Build Snap
+    uses: ./.github/workflows/snap.yml
 
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
-      options: --privileged
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Download generated Cargo sources
-        uses: actions/download-artifact@v4
-        with:
-          name: cargo-sources
-          path: .
-
-      - name: Build Flatpak
-        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
-        with:
-          manifest-path: dev.samsterzero.mind.yml
-          arch: ${{ matrix.variant.arch }}
-          bundle: mind-${{ github.ref_name }}-${{ matrix.variant.arch }}.flatpak
-          artifact-name: mind-${{ matrix.variant.arch }}
-          upload-artifact: true
-          verbose: true
+  build-deb:
+    name: Build DEB
+    uses: ./.github/workflows/deb.yml
 
   release:
     name: Publish GitHub Release
-    needs: build-flatpak
+    needs:
+      - build-flatpak
+      - build-rpm
+      - build-snap
+      - build-deb
+
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download both Flatpak bundles
+      - name: Download all packages
         uses: actions/download-artifact@v4
         with:
           pattern: mind-*
@@ -102,3 +85,9 @@ jobs:
           files: |
             dist/mind-${{ github.ref_name }}-x86_64.flatpak
             dist/mind-${{ github.ref_name }}-aarch64.flatpak
+            dist/mind-${{ github.ref_name }}-x86_64.rpm
+            dist/mind-${{ github.ref_name }}-aarch64.rpm
+            dist/mind-${{ github.ref_name }}-x86_64.snap
+            dist/mind-${{ github.ref_name }}-aarch64.snap
+            dist/mind-${{ github.ref_name }}-x86_64.deb
+            dist/mind-${{ github.ref_name }}-aarch64.deb

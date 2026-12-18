@@ -1,0 +1,90 @@
+
+name: Build DEB
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build DEB (${{ matrix.variant.arch }})
+    runs-on: ${{ matrix.variant.runner }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - arch: x86_64
+            deb_arch: amd64
+            runner: ubuntu-26.04
+          - arch: aarch64
+            deb_arch: arm64
+            runner: ubuntu-26.04-arm
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            libgtk-4-dev \
+            libgtksourceview-5-dev \
+            dpkg-dev
+
+      - name: Verify architecture and GTK versions
+        run: |
+          test "$(uname -m)" = "${{ matrix.variant.arch }}"
+
+          pkg-config --modversion gtk4
+          pkg-config --modversion gtksourceview-5
+
+      - name: Install Rust
+        run: |
+          curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal
+
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Build application
+        run: cargo build --locked --release
+
+      - name: Install cargo-deb
+        run: |
+          cargo install cargo-deb \
+            --version 3.8.0 \
+            --locked
+
+      - name: Build DEB
+        run: cargo deb --no-build
+
+      - name: Prepare DEB artifact
+        run: |
+          mkdir -p dist
+
+          deb_file="$(find target/debian -maxdepth 1 -type f -name '*.deb' -print -quit)"
+
+          test -n "$deb_file"
+
+          cp "$deb_file" \
+            "dist/mind-${GITHUB_REF_NAME}-${{ matrix.variant.arch }}.deb"
+
+          dpkg-deb --info dist/*.deb
+
+          actual_arch="$(dpkg-deb -f dist/*.deb Architecture)"
+          test "$actual_arch" = "${{ matrix.variant.deb_arch }}"
+
+          dpkg-deb --contents dist/*.deb
+
+      - name: Upload DEB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mind-deb-${{ matrix.variant.arch }}
+          path: dist/*.deb
+          if-no-files-found: error
