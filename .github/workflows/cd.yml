@@ -58,6 +58,10 @@ jobs:
     name: Build DEB
     uses: ./.github/workflows/deb.yml
 
+  build-windows:
+    name: Build Windows
+    uses: ./.github/workflows/windows.yml
+
   release:
     name: Publish GitHub Release
     needs:
@@ -65,6 +69,7 @@ jobs:
       - build-rpm
       - build-snap
       - build-deb
+      - build-windows
 
     runs-on: ubuntu-latest
 
@@ -91,3 +96,5 @@ jobs:
             dist/mind-${{ github.ref_name }}-aarch64.snap
             dist/mind-${{ github.ref_name }}-x86_64.deb
             dist/mind-${{ github.ref_name }}-aarch64.deb
+            dist/mind-${{ github.ref_name }}-x86_64-windows.zip
+            dist/mind-${{ github.ref_name }}-aarch64-windows.zip
