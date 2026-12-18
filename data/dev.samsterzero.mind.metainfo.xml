@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.samsterzero.mind</id>
+  <name>Mind</name>
+  <summary>A lean, local-first SQL database client</summary>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <description>
+    <p>
+      Mind is a desktop database client built with Rust, GTK4,
+      and GtkSourceView. It provides a focused workspace for
+      working with SQLite and PostgreSQL databases.
+    </p>
+    <p>
+      Features include a dialect-aware SQL editor, schema
+      exploration, interactive ERD, data browsing and editing,
+      query history, CSV and JSON export, and database maintenance.
+    </p>
+    <p>
+      Mind stores application data locally and does not use
+      telemetry or cloud synchronization.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">dev.samsterzero.mind.desktop</launchable>
+
+  <url type="homepage">https://github.com/SamsterZero/Mind</url>
+  <url type="bugtracker">https://github.com/SamsterZero/Mind/issues</url>
+  <url type="vcs-browser">https://github.com/SamsterZero/Mind</url>
+</component>
