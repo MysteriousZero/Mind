@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  review_status: true
+
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+    auto_pause_after_reviewed_commits: 5
+
+  path_instructions:
+    - path: "src/db/**"
+      instructions: |
+        Prioritize database integrity, transaction safety,
+        SQL correctness, error handling and data preservation.
+        Check SQLite and PostgreSQL compatibility.
+
+    - path: "src/db/postgres/**"
+      instructions: |
+        Review TLS verification, connection handling,
+        SQL dialect correctness and PostgreSQL-specific behavior.
+        Never permit silent plaintext fallback.
+
+    - path: "src/db/sqlite/**"
+      instructions: |
+        Check transaction boundaries, migrations,
+        data integrity and SQLite-specific SQL behavior.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        Check build reproducibility, architecture coverage,
+        permissions, secrets handling and release safety.
+
+  auto_approvals:
+    enabled: false
+
+chat:
+  auto_reply: true
