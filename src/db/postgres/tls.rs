@@ -125,11 +125,11 @@ impl PostgresTlsConfig {
 
         let client_config = match mode {
             PgSslMode::Disable => unreachable!(),
-            PgSslMode::VerifyFull | PgSslMode::Prefer => {
+            PgSslMode::Prefer => {
                 let roots = load_root_cert_store(ca_path)?;
                 builder.with_root_certificates(roots).with_no_client_auth()
             }
-            PgSslMode::VerifyCa => {
+            PgSslMode::VerifyCa | PgSslMode::VerifyFull => {
                 let roots = load_root_cert_store(ca_path)?;
                 let inner = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
                     .build()
