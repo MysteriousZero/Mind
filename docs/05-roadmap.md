@@ -30,8 +30,9 @@
 - [x] Redesigned `Open` / `Connect` dialogs (Devicon DBMS tabs) and compact `View` popover
 
 ### Phase 5 — Multi-Engine Expansion & Packaging Workflows
-- [x] **MySQL** driver backend, TLS (`mysql` + `rustls`), OS keyring, admin/maintenance actions, CSV import, and SQL dialect support
-- [x] **MongoDB** driver backend, TLS (`rustls`), OS keyring, URI sanitization, MQL parser/editor, BSON-preserving CRUD, `ClientSession` transactions, `mongodump`/`mongorestore` backup/restore, and Testcontainers live suite
+- [x] **MySQL** driver backend, TLS (`mysql` + `rustls`), OS keyring, admin/maintenance actions, `mysqldump`/`mysql` backup/restore, CSV import, SQL dialect support, and Testcontainers live suite
+- [x] **PostgreSQL** `pg_dump`/`pg_restore` backup/restore and Testcontainers live suite
+- [x] **MongoDB** driver backend, TLS (`rustls`), OS keyring, URI sanitization, MQL parser/splitter/editor, Go to Definition (`F12` collections/views), BSON-preserving CRUD, `ClientSession` transactions, `mongodump`/`mongorestore` backup/restore, and Testcontainers live suite
 - [x] Automated CI/CD packaging workflows for **DEB**, **RPM**, **Flatpak**, **Snap**, and **Windows** (`.github/workflows/`)
 
 ---

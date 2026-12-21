@@ -28,13 +28,13 @@ cargo run
 
 No external services are required for SQLite workflows or the unit test suite. For manual
 PostgreSQL, MySQL, or MongoDB verification, run a local instance (with TLS if testing SSL modes).
-To run the live MongoDB integration suite via Testcontainers (Docker or Podman socket):
+To run the live PostgreSQL, MySQL, and MongoDB integration suites via Testcontainers (Docker or Podman socket):
 
 ```sh
-MIND_TEST_CONTAINERS=1 cargo test live_mongodb_end_to_end_suite -- --nocapture
+MIND_TEST_CONTAINERS=1 cargo test live_ -- --nocapture
 ```
 
-Or target an existing MongoDB instance directly with `MIND_TEST_MONGODB_URL`.
+Or target existing servers directly with `MIND_TEST_POSTGRES_URL`, `MIND_TEST_MYSQL_URL`, `MIND_TEST_MONGODB_URL`, and `MIND_TEST_MONGODB_RS_URL` (for MongoDB replica-set transaction tests).
 
 ## Validate a change
 
