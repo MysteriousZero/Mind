@@ -226,12 +226,20 @@ impl EditorPanel {
             .unwrap_or(text.len());
         let target = {
             let schema = self.schema.borrow();
-            definition::resolve_definition(
-                self.dialect.get(),
-                text.as_str(),
-                byte_offset,
-                schema.as_ref(),
-            )
+            if self.is_mql.get() {
+                crate::services::mql::resolve_mql_definition(
+                    text.as_str(),
+                    byte_offset,
+                    schema.as_ref(),
+                )
+            } else {
+                definition::resolve_definition(
+                    self.dialect.get(),
+                    text.as_str(),
+                    byte_offset,
+                    schema.as_ref(),
+                )
+            }
         };
         if let Some(DefinitionTarget::Cte {
             byte_offset: def_byte,

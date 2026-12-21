@@ -8,9 +8,9 @@ use std::time::Instant;
 use super::{HistoryRecord, record_and_refresh};
 use crate::app::actions::database::sync_execution_actions;
 use crate::app::actions::query_feedback::{
-    ExecutionFeedbackContext, batch_statements_with_offsets, display_batch_result,
+    ExecutionFeedbackContext, batch_statements_with_offsets_for_driver, display_batch_result,
     display_explain_plan, display_single_result, format_duration_ms, report_execution_error,
-    statement_at_cursor_with_offset,
+    statement_at_cursor_with_offset_for_driver,
 };
 use crate::app::actions::query_params::{ParamCache, resolve_batch_params, resolve_single_params};
 use crate::app::state::AppState;
@@ -28,6 +28,14 @@ fn session_dialect(session: &Rc<RefCell<Option<DbSession>>>) -> SqlDialect {
         .as_ref()
         .map(|s| SqlDialect::from_driver_id(s.driver_id()))
         .unwrap_or_default()
+}
+
+fn session_driver_id(session: &Rc<RefCell<Option<DbSession>>>) -> &'static str {
+    session
+        .borrow()
+        .as_ref()
+        .map(|s| s.driver_id())
+        .unwrap_or("sqlite")
 }
 
 fn apply_schema_refresh(
@@ -84,11 +92,13 @@ pub(super) fn install_execution_actions(
                 return;
             };
             let dialect = session_dialect(&session_ref);
+            let driver_id = session_driver_id(&session_ref);
             let tab_title = editor_for_action
                 .active_tab_title()
                 .unwrap_or_else(|| "Query".to_string());
 
-            let Some(stmt_input) = statement_at_cursor_with_offset(&buffer, dialect) else {
+            let Some(stmt_input) = statement_at_cursor_with_offset_for_driver(&buffer, driver_id)
+            else {
                 let full_empty = buffer
                     .text(&buffer.start_iter(), &buffer.end_iter(), false)
                     .trim()
@@ -291,7 +301,8 @@ pub(super) fn install_execution_actions(
                 .to_string();
 
             let dialect = session_dialect(&session_ref);
-            let stmt_inputs = batch_statements_with_offsets(&full_sql, dialect);
+            let driver_id = session_driver_id(&session_ref);
+            let stmt_inputs = batch_statements_with_offsets_for_driver(&full_sql, driver_id);
             if stmt_inputs.is_empty() {
                 status_for_action.set_text("SQL editor is empty");
                 return;
@@ -477,7 +488,9 @@ pub(super) fn install_execution_actions(
                 return;
             };
             let dialect = session_dialect(&session_ref);
-            let Some(stmt_input) = statement_at_cursor_with_offset(&buffer, dialect) else {
+            let driver_id = session_driver_id(&session_ref);
+            let Some(stmt_input) = statement_at_cursor_with_offset_for_driver(&buffer, driver_id)
+            else {
                 let full_empty = buffer
                     .text(&buffer.start_iter(), &buffer.end_iter(), false)
                     .trim()
