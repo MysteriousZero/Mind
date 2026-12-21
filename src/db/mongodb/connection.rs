@@ -8,7 +8,7 @@ use crate::db::backend::ConnectionConfig;
 use crate::db::error::{DbError, DbResult};
 use crate::db::query::{CellValue, ExplainPlanRow, QueryResult};
 use mongodb::bson::{Bson, Document, doc};
-use mongodb::options::ClientOptions;
+use mongodb::options::{ClientOptions, Tls};
 use mongodb::{Client, ClientSession, Database};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,6 +22,7 @@ pub struct MongoDatabase {
     pub(super) client: Client,
     pub(super) active_db: String,
     uri: String,
+    pub(super) tls: Option<Tls>,
     session: Mutex<Option<ClientSession>>,
     in_tx: AtomicBool,
 }
@@ -56,8 +57,12 @@ impl MongoDatabase {
             .or_else(|| opts.default_database.clone())
             .unwrap_or_else(|| "test".to_string());
 
-        let client = Client::with_options(opts)
-            .map_err(|e| DbError::InvalidOperation(format!("MongoDB client error: {e}")))?;
+        let effective_tls = opts.tls.clone();
+        let client = {
+            let _guard = runtime.enter();
+            Client::with_options(opts)
+        }
+        .map_err(|e| DbError::InvalidOperation(format!("MongoDB client error: {e}")))?;
 
         runtime
             .block_on(async {
@@ -73,6 +78,7 @@ impl MongoDatabase {
             client,
             active_db: default_db,
             uri,
+            tls: effective_tls,
             session: Mutex::new(None),
             in_tx: AtomicBool::new(false),
         })
@@ -449,12 +455,15 @@ fn build_explain_command(cmd: &MongoCommand, verbosity: &str) -> DbResult<Docume
         MongoCommand::Find {
             collection,
             filter,
+            projection,
             sort,
             skip,
             limit,
-            ..
         } => {
             let mut d = doc! { "find": collection, "filter": filter.clone(), "limit": *limit };
+            if let Some(p) = projection {
+                d.insert("projection", p.clone());
+            }
             if let Some(s) = sort {
                 d.insert("sort", s.clone());
             }

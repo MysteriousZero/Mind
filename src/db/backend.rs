@@ -159,7 +159,18 @@ impl ConnectionConfig {
             return path.to_string();
         }
         if let Some(uri) = self.param("uri").map(str::trim).filter(|s| !s.is_empty()) {
-            return sanitize_uri_credentials(uri);
+            let mut key = sanitize_uri_credentials(uri);
+            if let Some(db) = self
+                .param("database")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                key.push_str(&format!("|db={db}"));
+            }
+            if let Some(user) = self.param("user").map(str::trim).filter(|s| !s.is_empty()) {
+                key.push_str(&format!("|user={user}"));
+            }
+            return key;
         }
         let host = self.param("host").unwrap_or("localhost");
         let port = self.param("port").unwrap_or("");
@@ -190,10 +201,14 @@ pub fn sanitize_uri_credentials(uri: &str) -> String {
     let Some((scheme, rest)) = uri.split_once("://") else {
         return uri.to_string();
     };
-    let authority_end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     let tail = &rest[authority_end..];
     let Some((userinfo, host_part)) = authority.rsplit_once('@') else {
+        // Fail closed if a malformed credential-bearing URI contains `@` after an unencoded `/`, `?`, or `#`.
+        if let Some(last_at) = rest.rfind('@') {
+            return format!("{scheme}://redacted@{}", &rest[last_at + 1..]);
+        }
         return uri.to_string();
     };
     if let Some((user, _pass)) = userinfo.split_once(':') {

@@ -141,7 +141,7 @@ pub(super) fn build_mongo_tls(config: &ConnectionConfig) -> DbResult<Option<Tls>
     }
 
     let opts = match mode {
-        MongoTlsMode::Disable => return Ok(None),
+        MongoTlsMode::Disable => return Ok(Some(Tls::Disabled)),
         MongoTlsMode::Require => TlsOptions::default(),
         MongoTlsMode::VerifyCa => {
             let mut o = TlsOptions::default();

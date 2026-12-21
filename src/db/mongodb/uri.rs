@@ -102,15 +102,15 @@ fn inject_uri_credentials(uri: &str, user: Option<&str>, password: Option<&str>)
         .rsplit_once('@')
         .and_then(|(u, _)| u.split(':').next())
         .filter(|u| !u.is_empty());
-    let effective_user = user.map(str::trim).filter(|u| !u.is_empty()).or(uri_user);
+    let explicit_user = user
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(pct_encode);
+    let effective_user = explicit_user.or_else(|| uri_user.map(str::to_string));
     let effective_pass = password.filter(|p| !p.is_empty());
 
     match (effective_user, effective_pass) {
-        (Some(u), Some(p)) => format!(
-            "{scheme}://{}:{}@{host_part}{tail}",
-            pct_encode(u),
-            pct_encode(p)
-        ),
+        (Some(u), Some(p)) => format!("{scheme}://{u}:{}@{host_part}{tail}", pct_encode(p)),
         _ => uri.to_string(),
     }
 }
