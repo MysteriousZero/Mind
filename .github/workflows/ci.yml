@@ -130,6 +130,9 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/mysteriouszero/mind-ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -162,6 +165,9 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/mysteriouszero/mind-ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: -v /var/run/docker.sock:/var/run/docker.sock
     steps:
       - name: Checkout repository
@@ -214,6 +220,9 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/mysteriouszero/mind-ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: -v /var/run/docker.sock:/var/run/docker.sock
     steps:
       - name: Checkout repository
@@ -256,6 +265,9 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/mysteriouszero/mind-ci:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
       options: -v /var/run/docker.sock:/var/run/docker.sock
     steps:
       - name: Checkout repository
