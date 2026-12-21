@@ -214,9 +214,19 @@ jobs:
       - name: Verify Docker socket access
         run: test -S /var/run/docker.sock && ls -la /var/run/docker.sock
 
+      - name: Install PostgreSQL client tools
+        run: |
+          if command -v sudo >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
+          else
+            apt-get update && apt-get install -y --no-install-recommends postgresql-client
+          fi
+          pg_dump --version && pg_restore --version
+
       - name: Run live PostgreSQL integration tests
         env:
           MIND_TEST_CONTAINERS: "1"
+          MIND_TEST_REQUIRE_BACKUP_TOOLS: "1"
         run: cargo test live_postgres_ -- --nocapture
 
   mysql-integration:
@@ -246,9 +256,19 @@ jobs:
       - name: Verify Docker socket access
         run: test -S /var/run/docker.sock && ls -la /var/run/docker.sock
 
+      - name: Install MySQL client tools
+        run: |
+          if command -v sudo >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends mysql-client
+          else
+            apt-get update && apt-get install -y --no-install-recommends mysql-client
+          fi
+          mysqldump --version && mysql --version
+
       - name: Run live MySQL integration tests
         env:
           MIND_TEST_CONTAINERS: "1"
+          MIND_TEST_REQUIRE_BACKUP_TOOLS: "1"
         run: cargo test live_mysql_ -- --nocapture
 
   ci-status:

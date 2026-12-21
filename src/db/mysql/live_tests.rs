@@ -1,13 +1,48 @@
 use crate::db::backend::{
-    ConnectionConfig, CsvImportRequest, InspectionReportKind, IntegrityCheckMode,
+    ConnectionConfig, CsvImportRequest, DatabaseBackend, InspectionReportKind, IntegrityCheckMode,
     MaintenanceOperation,
 };
 use crate::db::query::{CellValue, RowLocator, TableQuery};
 use crate::db::registry::DriverRegistry;
+use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use testcontainers_modules::mysql::Mysql;
 use testcontainers_modules::testcontainers::runners::SyncRunner;
 use testcontainers_modules::testcontainers::{Container, ImageExt};
+
+static UNIQUE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn unique_test_suffix() -> String {
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = UNIQUE_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{}_{}_{}", std::process::id(), ts, seq)
+}
+
+struct SqlCleanupGuard<'a> {
+    backend: &'a dyn DatabaseBackend,
+    stmts: Vec<String>,
+}
+
+impl Drop for SqlCleanupGuard<'_> {
+    fn drop(&mut self) {
+        for stmt in &self.stmts {
+            let _ = self.backend.execute_with_params(stmt, &[]);
+        }
+    }
+}
+
+struct TempArtifactGuard(PathBuf);
+
+impl Drop for TempArtifactGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
 
 enum MySqlTestTarget {
     External(ConnectionConfig),
@@ -26,7 +61,12 @@ impl MySqlTestTarget {
     }
 }
 
-fn validate_external_mysql_database(db: &str) -> Result<(), String> {
+fn validate_external_mysql_database(db: &str, allow_external: bool) -> Result<(), String> {
+    if !allow_external {
+        return Err(
+            "External MySQL testing requires explicit opt-in: set MIND_TEST_ALLOW_EXTERNAL_DB=1 alongside MIND_TEST_MYSQL_URL.".into(),
+        );
+    }
     let normalized = db.trim().to_ascii_lowercase();
     if normalized.is_empty()
         || matches!(
@@ -35,13 +75,18 @@ fn validate_external_mysql_database(db: &str) -> Result<(), String> {
         )
     {
         return Err(format!(
-            "Refusing to run destructive live tests against system/default MySQL database '{db}'. Point MIND_TEST_MYSQL_URL to a dedicated disposable database."
+            "Refusing to run destructive live tests against system/default MySQL database '{db}'."
+        ));
+    }
+    if !normalized.contains("test") && !normalized.contains("mind_it") {
+        return Err(format!(
+            "Refusing to run live tests against non-disposable MySQL database '{db}'. Database name must contain 'test' or 'mind_it'."
         ));
     }
     Ok(())
 }
 
-fn parse_mysql_url(raw: &str) -> Result<ConnectionConfig, String> {
+fn parse_mysql_url(raw: &str, allow_external: bool) -> Result<ConnectionConfig, String> {
     let stripped = raw
         .strip_prefix("mysql://")
         .ok_or_else(|| "MIND_TEST_MYSQL_URL must start with mysql://".to_string())?;
@@ -53,7 +98,7 @@ fn parse_mysql_url(raw: &str) -> Result<ConnectionConfig, String> {
         .split_once('/')
         .ok_or_else(|| "MIND_TEST_MYSQL_URL must specify a disposable database name".to_string())?;
     let (database, _query) = db_and_query.split_once('?').unwrap_or((db_and_query, ""));
-    validate_external_mysql_database(database)?;
+    validate_external_mysql_database(database, allow_external)?;
     let (host, port) = host_port.split_once(':').unwrap_or((host_port, "3306"));
 
     let mut cfg = ConnectionConfig::new("mysql")
@@ -72,7 +117,11 @@ fn start_mysql_test_target() -> Option<MySqlTestTarget> {
     if let Ok(raw) = std::env::var("MIND_TEST_MYSQL_URL") {
         let trimmed = raw.trim();
         if !trimmed.is_empty() {
-            let cfg = parse_mysql_url(trimmed).expect("invalid MIND_TEST_MYSQL_URL");
+            let allow_external = std::env::var("MIND_TEST_ALLOW_EXTERNAL_DB")
+                .ok()
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            let cfg =
+                parse_mysql_url(trimmed, allow_external).expect("invalid MIND_TEST_MYSQL_URL");
             return Some(MySqlTestTarget::External(cfg));
         }
     }
@@ -127,6 +176,18 @@ fn live_mysql_end_to_end_suite() {
 
     let backend = registry.connect(cfg).expect("connect live mysql");
     assert_eq!(backend.driver_id(), "mysql");
+
+    let _cleanup_guard = SqlCleanupGuard {
+        backend: backend.as_ref(),
+        stmts: vec![
+            "DROP VIEW IF EXISTS v_orders".into(),
+            "DROP TRIGGER IF EXISTS trg_orders_ai".into(),
+            "DROP PROCEDURE IF EXISTS sp_ping".into(),
+            "DROP TABLE IF EXISTS orders".into(),
+            "DROP TABLE IF EXISTS customers".into(),
+            "DROP TABLE IF EXISTS csv_items".into(),
+        ],
+    };
 
     // Clean slate + schema objects (tables, FK, index, view, trigger, routine).
     for stmt in [
@@ -317,8 +378,7 @@ fn live_mysql_backup_restore_suite() {
     let cfg = target.config();
     let registry = DriverRegistry::with_builtin_drivers();
     let mut backend = registry.connect(cfg).expect("connect live mysql");
-    let tbl = format!("mind_it_bk_{}", std::process::id());
-    let _ = backend.execute_with_params(&format!("DROP TABLE IF EXISTS `{tbl}`"), &[]);
+    let tbl = format!("mind_it_bk_{}", unique_test_suffix());
     backend
         .execute_with_params(
             &format!("CREATE TABLE `{tbl}` (id INT PRIMARY KEY, label VARCHAR(64) NOT NULL)"),
@@ -333,15 +393,14 @@ fn live_mysql_backup_restore_suite() {
         .expect("seed backup test table");
 
     let backup_path =
-        std::env::temp_dir().join(format!("mind_mysql_live_{}.sql", std::process::id()));
-    let _ = std::fs::remove_file(&backup_path);
+        std::env::temp_dir().join(format!("mind_mysql_live_{}.sql", unique_test_suffix()));
+    let _backup_guard = TempArtifactGuard(backup_path.clone());
     let report = backend.backup_to(&backup_path).expect("mysqldump backup");
     assert!(report.bytes > 0);
     backend
         .execute_with_params(&format!("DROP TABLE `{tbl}`"), &[])
         .expect("drop before restore");
     let restore = backend.restore_from(&backup_path).expect("mysql restore");
-    let _ = std::fs::remove_file(&backup_path);
 
     let schema = restore.schema.expect("schema snapshot after restore");
     assert!(
@@ -364,6 +423,7 @@ mod unit_tests {
 
     #[test]
     fn rejects_dangerous_external_mysql_databases() {
+        assert!(validate_external_mysql_database("mind_test_db", false).is_err());
         for bad in [
             "",
             "mysql",
@@ -371,11 +431,15 @@ mod unit_tests {
             "information_schema",
             "performance_schema",
             "test",
+            "production",
+            "shop",
         ] {
-            assert!(validate_external_mysql_database(bad).is_err());
+            assert!(validate_external_mysql_database(bad, true).is_err());
         }
-        assert!(validate_external_mysql_database("mind_test_db").is_ok());
-        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/mysql").is_err());
-        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/mind_test_db").is_ok());
+        assert!(validate_external_mysql_database("mind_test_db", true).is_ok());
+        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/mind_test_db", false).is_err());
+        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/mysql", true).is_err());
+        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/production", true).is_err());
+        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/mind_test_db", true).is_ok());
     }
 }

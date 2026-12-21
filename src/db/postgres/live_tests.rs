@@ -1,12 +1,47 @@
 use crate::db::backend::{
-    ConnectionConfig, CsvImportRequest, InspectionReportKind, MaintenanceOperation,
+    ConnectionConfig, CsvImportRequest, DatabaseBackend, InspectionReportKind, MaintenanceOperation,
 };
 use crate::db::query::{CellValue, RowLocator, SortDirection, TableQuery};
 use crate::db::registry::DriverRegistry;
+use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use testcontainers_modules::postgres::Postgres;
 use testcontainers_modules::testcontainers::runners::SyncRunner;
 use testcontainers_modules::testcontainers::{Container, ImageExt};
+
+static UNIQUE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn unique_test_suffix() -> String {
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = UNIQUE_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{}_{}_{}", std::process::id(), ts, seq)
+}
+
+struct SqlCleanupGuard<'a> {
+    backend: &'a dyn DatabaseBackend,
+    stmts: Vec<String>,
+}
+
+impl Drop for SqlCleanupGuard<'_> {
+    fn drop(&mut self) {
+        for stmt in &self.stmts {
+            let _ = self.backend.execute_with_params(stmt, &[]);
+        }
+    }
+}
+
+struct TempArtifactGuard(PathBuf);
+
+impl Drop for TempArtifactGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
 
 enum PostgresTestTarget {
     External(ConnectionConfig),
@@ -25,7 +60,12 @@ impl PostgresTestTarget {
     }
 }
 
-fn validate_external_pg_database(db: &str) -> Result<(), String> {
+fn validate_external_pg_database(db: &str, allow_external: bool) -> Result<(), String> {
+    if !allow_external {
+        return Err(
+            "External PostgreSQL testing requires explicit opt-in: set MIND_TEST_ALLOW_EXTERNAL_DB=1 alongside MIND_TEST_POSTGRES_URL.".into(),
+        );
+    }
     let normalized = db.trim().to_ascii_lowercase();
     if normalized.is_empty()
         || matches!(
@@ -34,13 +74,18 @@ fn validate_external_pg_database(db: &str) -> Result<(), String> {
         )
     {
         return Err(format!(
-            "Refusing to run destructive live tests against system/default PostgreSQL database '{db}'. Point MIND_TEST_POSTGRES_URL to a dedicated disposable database."
+            "Refusing to run destructive live tests against system/default PostgreSQL database '{db}'."
+        ));
+    }
+    if !normalized.contains("test") && !normalized.contains("mind_it") {
+        return Err(format!(
+            "Refusing to run live tests against non-disposable PostgreSQL database '{db}'. Database name must contain 'test' or 'mind_it'."
         ));
     }
     Ok(())
 }
 
-fn parse_postgres_url(raw: &str) -> Result<ConnectionConfig, String> {
+fn parse_postgres_url(raw: &str, allow_external: bool) -> Result<ConnectionConfig, String> {
     let stripped = raw
         .strip_prefix("postgres://")
         .or_else(|| raw.strip_prefix("postgresql://"))
@@ -55,7 +100,7 @@ fn parse_postgres_url(raw: &str) -> Result<ConnectionConfig, String> {
         "MIND_TEST_POSTGRES_URL must specify a disposable database name".to_string()
     })?;
     let (database, _query) = db_and_query.split_once('?').unwrap_or((db_and_query, ""));
-    validate_external_pg_database(database)?;
+    validate_external_pg_database(database, allow_external)?;
     let (host, port) = host_port.split_once(':').unwrap_or((host_port, "5432"));
 
     let mut cfg = ConnectionConfig::new("postgres")
@@ -74,7 +119,11 @@ fn start_postgres_test_target() -> Option<PostgresTestTarget> {
     if let Ok(raw) = std::env::var("MIND_TEST_POSTGRES_URL") {
         let trimmed = raw.trim();
         if !trimmed.is_empty() {
-            let cfg = parse_postgres_url(trimmed).expect("invalid MIND_TEST_POSTGRES_URL");
+            let allow_external = std::env::var("MIND_TEST_ALLOW_EXTERNAL_DB")
+                .ok()
+                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            let cfg = parse_postgres_url(trimmed, allow_external)
+                .expect("invalid MIND_TEST_POSTGRES_URL");
             return Some(PostgresTestTarget::External(cfg));
         }
     }
@@ -137,26 +186,24 @@ fn live_postgres_end_to_end_suite() {
     let backend = registry.connect(cfg).expect("connect live postgres");
     assert_eq!(backend.driver_id(), "postgres");
 
-    let pid = std::process::id();
-    let customers = format!("mind_it_{pid}_customers");
-    let orders = format!("mind_it_{pid}_orders");
-    let idx_orders = format!("idx_mind_it_{pid}_orders_cust");
-    let v_orders = format!("mind_it_{pid}_v_orders");
-    let mv_orders = format!("mind_it_{pid}_mv_orders");
-    let csv_tbl = format!("mind_it_{pid}_csv");
+    let suffix = unique_test_suffix();
+    let customers = format!("mind_it_{suffix}_customers");
+    let orders = format!("mind_it_{suffix}_orders");
+    let idx_orders = format!("idx_mind_it_{suffix}_orders_cust");
+    let v_orders = format!("mind_it_{suffix}_v_orders");
+    let mv_orders = format!("mind_it_{suffix}_mv_orders");
+    let csv_tbl = format!("mind_it_{suffix}_csv");
 
-    let cleanup = || {
-        for stmt in [
+    let _cleanup_guard = SqlCleanupGuard {
+        backend: backend.as_ref(),
+        stmts: vec![
             format!("DROP MATERIALIZED VIEW IF EXISTS {mv_orders}"),
             format!("DROP VIEW IF EXISTS {v_orders}"),
             format!("DROP TABLE IF EXISTS {orders}"),
             format!("DROP TABLE IF EXISTS {customers}"),
             format!("DROP TABLE IF EXISTS {csv_tbl}"),
-        ] {
-            let _ = backend.execute_with_params(&stmt, &[]);
-        }
+        ],
     };
-    cleanup();
 
     backend
         .execute_with_params(
@@ -347,7 +394,6 @@ fn live_postgres_end_to_end_suite() {
             .delete_table_row(&orders, &RowLocator::RowId(999))
             .is_err()
     );
-    cleanup();
 }
 
 #[test]
@@ -369,8 +415,7 @@ fn live_postgres_backup_restore_suite() {
     let cfg = target.config();
     let registry = DriverRegistry::with_builtin_drivers();
     let mut backend = registry.connect(cfg).expect("connect live postgres");
-    let tbl = format!("mind_it_bk_{}", std::process::id());
-    let _ = backend.execute_with_params(&format!("DROP TABLE IF EXISTS {tbl}"), &[]);
+    let tbl = format!("mind_it_bk_{}", unique_test_suffix());
     backend
         .execute_with_params(
             &format!("CREATE TABLE {tbl} (id INTEGER PRIMARY KEY, note TEXT NOT NULL)"),
@@ -384,8 +429,9 @@ fn live_postgres_backup_restore_suite() {
         )
         .expect("seed backup test table");
 
-    let dump_path = std::env::temp_dir().join(format!("mind_pg_live_{}.dump", std::process::id()));
-    let _ = std::fs::remove_file(&dump_path);
+    let dump_path =
+        std::env::temp_dir().join(format!("mind_pg_live_{}.dump", unique_test_suffix()));
+    let _dump_guard = TempArtifactGuard(dump_path.clone());
     let backup = backend.backup_to(&dump_path).expect("pg_dump backup");
     assert!(backup.bytes > 0);
 
@@ -393,7 +439,6 @@ fn live_postgres_backup_restore_suite() {
         .execute_with_params(&format!("DROP TABLE {tbl}"), &[])
         .expect("drop before restore");
     let restore = backend.restore_from(&dump_path).expect("pg_restore");
-    let _ = std::fs::remove_file(&dump_path);
 
     let schema = restore.schema.expect("schema snapshot after restore");
     assert!(
@@ -416,11 +461,22 @@ mod unit_tests {
 
     #[test]
     fn rejects_dangerous_external_postgres_databases() {
-        for bad in ["", "postgres", "template0", "template1", "rdsadmin"] {
-            assert!(validate_external_pg_database(bad).is_err());
+        assert!(validate_external_pg_database("mind_test_db", false).is_err());
+        for bad in [
+            "",
+            "postgres",
+            "template0",
+            "template1",
+            "rdsadmin",
+            "production",
+            "shop",
+        ] {
+            assert!(validate_external_pg_database(bad, true).is_err());
         }
-        assert!(validate_external_pg_database("mind_test_db").is_ok());
-        assert!(parse_postgres_url("postgres://u:p@localhost:5432/postgres").is_err());
-        assert!(parse_postgres_url("postgres://u:p@localhost:5432/mind_test_db").is_ok());
+        assert!(validate_external_pg_database("mind_test_db", true).is_ok());
+        assert!(parse_postgres_url("postgres://u:p@localhost:5432/mind_test_db", false).is_err());
+        assert!(parse_postgres_url("postgres://u:p@localhost:5432/postgres", true).is_err());
+        assert!(parse_postgres_url("postgres://u:p@localhost:5432/production", true).is_err());
+        assert!(parse_postgres_url("postgres://u:p@localhost:5432/mind_test_db", true).is_ok());
     }
 }

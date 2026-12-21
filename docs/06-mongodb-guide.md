@@ -92,6 +92,6 @@ Live end-to-end integration tests across MongoDB (`src/db/mongodb/live_tests.rs`
   MIND_TEST_CONTAINERS=1 cargo test live_ -- --nocapture
   ```
   With rootless Podman, ensure `systemctl --user start podman.socket` is active and set `DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock`. Testcontainers starts `mongo:7`, `postgres:16-alpine`, and `mysql:8.1` with dynamically mapped ports and cleans up containers on exit or panic.
-- **External Server URLs:** Set `MIND_TEST_MONGODB_URL`, `MIND_TEST_POSTGRES_URL`, or `MIND_TEST_MYSQL_URL` to target dedicated **disposable** test databases (system/default databases like `postgres`, `template0`, `template1`, `mysql`, `sys`, and `test` are rejected for safety).
+- **External Server URLs:** Set `MIND_TEST_MONGODB_URL`, or set `MIND_TEST_ALLOW_EXTERNAL_DB=1` with `MIND_TEST_POSTGRES_URL` / `MIND_TEST_MYSQL_URL` targeting dedicated **disposable** test databases (PostgreSQL/MySQL require the DB name to contain `test` or `mind_it`, and system/default databases are always rejected).
 - **MongoDB Replica-Set Transactions:** Covered automatically when `MIND_TEST_CONTAINERS=1` via a single-node `mongo:7` `rs0` container, or set `MIND_TEST_MONGODB_RS_URL` to target an external replica set.
 - **Go to Definition (`F12`):** Resolves `db.<collection>` and `db."<collection>"` references against known collections and views in the Schema Explorer; inferred document fields and SQL CTE semantics are not applied.
