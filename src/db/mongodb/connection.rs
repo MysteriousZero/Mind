@@ -230,51 +230,39 @@ impl MongoDatabase {
                         .run_command(command)
                         .await
                         .map_err(|e| map_mongo_err(op_name, e))?;
-                    if let Ok(cursor_doc) = resp.get_document("cursor")
-                        && let Ok(batch) = cursor_doc.get_array("firstBatch")
-                    {
-                        let mut docs: Vec<Document> = batch
-                            .iter()
-                            .filter_map(|b| b.as_document().cloned())
-                            .collect();
-                        let mut cursor_id = cursor_doc
-                            .get_i64("id")
-                            .or_else(|_| cursor_doc.get_i32("id").map(i64::from))
-                            .unwrap_or(0);
-                        let ns = cursor_doc.get_str("ns").unwrap_or("");
-                        let coll_name = ns.split_once('.').map_or(ns, |(_, c)| c).to_string();
+                    if resp.contains_key("cursor") {
+                        let (mut docs, mut cursor_id, coll_name) =
+                            parse_cursor_batch(&resp, "firstBatch")?;
 
-                        while cursor_id != 0
-                            && !coll_name.is_empty()
-                            && docs.len() < super::parser::MAX_FIND_LIMIT as usize
+                        while cursor_id != 0 && docs.len() < super::parser::MAX_FIND_LIMIT as usize
                         {
-                            let more = target_db
+                            let more_res = target_db
                                 .run_command(doc! {
                                     "getMore": cursor_id,
                                     "collection": &coll_name
                                 })
                                 .await
-                                .map_err(|e| map_mongo_err("getMore", e))?;
-                            let Ok(next_cursor) = more.get_document("cursor") else {
-                                break;
+                                .map_err(|e| map_mongo_err("getMore", e));
+                            let more = match more_res {
+                                Ok(doc) => doc,
+                                Err(err) => {
+                                    kill_mongo_cursor(&target_db, &coll_name, cursor_id).await;
+                                    return Err(err);
+                                }
                             };
-                            if let Ok(next_batch) = next_cursor.get_array("nextBatch") {
-                                docs.extend(
-                                    next_batch.iter().filter_map(|b| b.as_document().cloned()),
-                                );
+                            match parse_cursor_batch(&more, "nextBatch") {
+                                Ok((next_docs, next_id, _)) => {
+                                    docs.extend(next_docs);
+                                    cursor_id = next_id;
+                                }
+                                Err(err) => {
+                                    kill_mongo_cursor(&target_db, &coll_name, cursor_id).await;
+                                    return Err(err);
+                                }
                             }
-                            cursor_id = next_cursor
-                                .get_i64("id")
-                                .or_else(|_| next_cursor.get_i32("id").map(i64::from))
-                                .unwrap_or(0);
                         }
-                        if cursor_id != 0 && !coll_name.is_empty() {
-                            let _ = target_db
-                                .run_command(doc! {
-                                    "killCursors": coll_name,
-                                    "cursors": [cursor_id]
-                                })
-                                .await;
+                        if cursor_id != 0 {
+                            kill_mongo_cursor(&target_db, &coll_name, cursor_id).await;
                         }
                         docs.truncate(super::parser::MAX_FIND_LIMIT as usize);
                         return Ok(docs_to_query_result(&docs, None));
@@ -551,6 +539,59 @@ impl MongoDatabase {
             });
         }
         Ok(rows)
+    }
+}
+
+pub(super) fn parse_cursor_batch(
+    resp: &Document,
+    batch_key: &str,
+) -> DbResult<(Vec<Document>, i64, String)> {
+    let cursor_doc = resp.get_document("cursor").map_err(|_| {
+        DbError::InvalidOperation(
+            "Malformed MongoDB cursor response: missing 'cursor' document.".into(),
+        )
+    })?;
+    let batch = cursor_doc.get_array(batch_key).map_err(|_| {
+        DbError::InvalidOperation(format!(
+            "Malformed MongoDB cursor response: missing '{batch_key}' array."
+        ))
+    })?;
+    let cursor_id = cursor_doc
+        .get_i64("id")
+        .or_else(|_| cursor_doc.get_i32("id").map(i64::from))
+        .map_err(|_| {
+            DbError::InvalidOperation(
+                "Malformed MongoDB cursor response: missing numeric cursor 'id'.".into(),
+            )
+        })?;
+    let ns = cursor_doc.get_str("ns").unwrap_or("");
+    let coll_name = ns.split_once('.').map_or(ns, |(_, c)| c).to_string();
+    if cursor_id != 0 && coll_name.is_empty() {
+        return Err(DbError::InvalidOperation(
+            "Malformed MongoDB cursor response: non-zero cursor 'id' without a collection namespace."
+                .into(),
+        ));
+    }
+    let mut docs = Vec::with_capacity(batch.len());
+    for item in batch {
+        let doc = item.as_document().cloned().ok_or_else(|| {
+            DbError::InvalidOperation(format!(
+                "Malformed MongoDB cursor response: '{batch_key}' contains a non-document entry."
+            ))
+        })?;
+        docs.push(doc);
+    }
+    Ok((docs, cursor_id, coll_name))
+}
+
+async fn kill_mongo_cursor(db: &Database, coll_name: &str, cursor_id: i64) {
+    if cursor_id != 0 && !coll_name.is_empty() {
+        let _ = db
+            .run_command(doc! {
+                "killCursors": coll_name,
+                "cursors": [cursor_id]
+            })
+            .await;
     }
 }
 

@@ -1,4 +1,5 @@
 use super::bson_conv::{cell_to_typed_bson, docs_to_query_result};
+use super::connection::parse_cursor_batch;
 use super::parser::{DEFAULT_FIND_LIMIT, MAX_FIND_LIMIT, MongoCommand, parse_mongo_command};
 use super::table_ops::{build_id_locator, extract_id_bson, validate_inline_field_name};
 use super::tls::{MongoTlsMode, uri_specifies_tls};
@@ -229,6 +230,35 @@ fn tls_defaults_and_uri_tls_detection_work_for_remote_and_srv() {
         MongoTlsMode::default_for_config(&remote_host),
         MongoTlsMode::Require
     );
+}
+
+#[test]
+fn parses_valid_and_rejects_malformed_cursor_batches() {
+    let valid_first = doc! {
+        "cursor": {
+            "id": 99_i64,
+            "ns": "app.orders.2026",
+            "firstBatch": [ { "a": 1 }, { "a": 2 } ]
+        }
+    };
+    let (docs, id, coll) = parse_cursor_batch(&valid_first, "firstBatch").unwrap();
+    assert_eq!(docs.len(), 2);
+    assert_eq!(id, 99);
+    assert_eq!(coll, "orders.2026");
+
+    let missing_next = doc! { "cursor": { "id": 0_i64, "ns": "app.orders" } };
+    assert!(parse_cursor_batch(&missing_next, "nextBatch").is_err());
+
+    let missing_cursor = doc! { "ok": 1 };
+    assert!(parse_cursor_batch(&missing_cursor, "nextBatch").is_err());
+
+    let missing_ns = doc! { "cursor": { "id": 12_i64, "firstBatch": [] } };
+    assert!(parse_cursor_batch(&missing_ns, "firstBatch").is_err());
+
+    let bad_entry = doc! {
+        "cursor": { "id": 0_i64, "ns": "app.orders", "firstBatch": [ "not-a-doc" ] }
+    };
+    assert!(parse_cursor_batch(&bad_entry, "firstBatch").is_err());
 }
 
 #[test]

@@ -577,6 +577,7 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 status_m.set_text("Connect to a MongoDB database to manage collections.");
                 return;
             }
+            let opened_key = state_m.connection_key.borrow().clone();
             let win_run = win_m.clone();
             let state_run = state_m.clone();
             let status_run = status_m.clone();
@@ -585,6 +586,16 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
             let results_run = results_m.clone();
             show_mongo_manage_dialog(&win_m, move |cmd| {
                 let session_borrow = state_run.session.borrow();
+                let current_driver = session_borrow.as_ref().map(|s| s.driver_id());
+                let current_key = state_run.connection_key.borrow();
+                if let Err(msg) = verify_same_mongo_connection(
+                    opened_key.as_deref(),
+                    current_key.as_deref(),
+                    current_driver,
+                ) {
+                    status_run.set_text(msg);
+                    return;
+                }
                 let Some(session) = session_borrow.as_ref() else {
                     return;
                 };
@@ -663,5 +674,55 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 }
             }
         }
+    }
+}
+
+fn verify_same_mongo_connection(
+    opened_key: Option<&str>,
+    current_key: Option<&str>,
+    current_driver: Option<&str>,
+) -> Result<(), &'static str> {
+    if current_driver != Some("mongodb") {
+        return Err("No active MongoDB connection.");
+    }
+    if opened_key.is_none() || opened_key != current_key {
+        return Err(
+            "Active MongoDB connection changed while the management dialog was open; operation cancelled.",
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::verify_same_mongo_connection;
+
+    #[test]
+    fn rejects_mongo_manage_command_when_connection_changes() {
+        assert!(
+            verify_same_mongo_connection(
+                Some("mongodb://host1/db1"),
+                Some("mongodb://host1/db1"),
+                Some("mongodb")
+            )
+            .is_ok()
+        );
+        assert!(
+            verify_same_mongo_connection(
+                Some("mongodb://host1/db1"),
+                Some("mongodb://host1/db2"),
+                Some("mongodb")
+            )
+            .is_err()
+        );
+        assert!(
+            verify_same_mongo_connection(
+                Some("mongodb://host1/db1"),
+                Some("postgres://host1/db1"),
+                Some("postgres")
+            )
+            .is_err()
+        );
+        assert!(verify_same_mongo_connection(Some("mongodb://host1/db1"), None, None).is_err());
     }
 }

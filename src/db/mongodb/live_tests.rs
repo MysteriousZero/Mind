@@ -80,6 +80,108 @@ fn live_mongodb_end_to_end_suite() {
         .expect("update doc field");
     assert!(!updated.is_empty());
 
+    // Error handling: invalid MQL syntax & duplicate collection creation.
+    assert!(backend.execute_with_params("db.users.find({", &[]).is_err());
+    assert!(
+        backend
+            .execute_with_params("db.createCollection(\"mind_test_items\")", &[])
+            .is_err()
+    );
+
+    // 24-hex string _id must not be coerced to ObjectId, and dotted fields must be rejected.
+    let hex_str_id = "507f1f77bcf86cd799439011";
+    backend
+        .insert_table_row(
+            "mind_test_items",
+            &[
+                ("_id".into(), CellValue::Text(hex_str_id.into())),
+                ("name".into(), CellValue::Text("hex-str".into())),
+                ("qty".into(), CellValue::Integer(1)),
+            ],
+        )
+        .expect("insert 24-hex string _id doc");
+    assert!(
+        backend
+            .update_table_cell(
+                "mind_test_items",
+                &loc,
+                "a.b",
+                &CellValue::Text("bad".into())
+            )
+            .is_err()
+    );
+
+    // Pagination & Aggregation.
+    backend
+        .execute_with_params(
+            r#"db.mind_test_items.insertMany([
+                {"name": "gamma", "qty": 20},
+                {"name": "delta", "qty": 30},
+                {"name": "epsilon", "qty": 40}
+            ])"#,
+            &[],
+        )
+        .expect("insertMany for pagination");
+
+    let page1 = backend
+        .fetch_table_rows(&TableQuery {
+            table_name: "mind_test_items".into(),
+            limit: 2,
+            offset: 0,
+            sort_column: Some("qty".into()),
+            sort_direction: None,
+            filter_where: None,
+            search_text: None,
+        })
+        .expect("fetch page 1");
+    let page2 = backend
+        .fetch_table_rows(&TableQuery {
+            table_name: "mind_test_items".into(),
+            limit: 2,
+            offset: 2,
+            sort_column: Some("qty".into()),
+            sort_direction: None,
+            filter_where: None,
+            search_text: None,
+        })
+        .expect("fetch page 2");
+    assert_eq!(page1.total_rows, 5);
+    assert_eq!(page1.result.rows.len(), 2);
+    assert_eq!(page2.result.rows.len(), 2);
+
+    let agg = backend
+        .execute_with_params(
+            r#"db.mind_test_items.aggregate([
+                {"$match": {"qty": {"$gte": 10}}},
+                {"$group": {"_id": null, "total": {"$sum": "$qty"}}}
+            ])"#,
+            &[],
+        )
+        .expect("aggregate");
+    assert_eq!(agg.rows.len(), 1);
+
+    let distinct = backend
+        .execute_with_params(r#"db.mind_test_items.distinct("name", {})"#, &[])
+        .expect("distinct");
+    assert_eq!(distinct.rows.len(), 5);
+
+    // Delete 24-hex string _id row using its preserved locator.
+    let hex_page = backend
+        .fetch_table_rows(&TableQuery {
+            table_name: "mind_test_items".into(),
+            limit: 5,
+            offset: 0,
+            sort_column: None,
+            sort_direction: None,
+            filter_where: Some(r#"{"_id": "507f1f77bcf86cd799439011"}"#.into()),
+            search_text: None,
+        })
+        .expect("fetch hex-str doc");
+    let hex_loc = hex_page.row_locators[0].clone().expect("hex_loc");
+    backend
+        .delete_table_row("mind_test_items", &hex_loc)
+        .expect("delete 24-hex string _id doc");
+
     // Schema inference & indexes.
     backend
         .execute_with_params(r#"db.mind_test_items.createIndex({"name": 1})"#, &[])
