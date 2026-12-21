@@ -85,7 +85,7 @@ Mind parses a safe, deterministic subset of MQL without executing arbitrary Java
 
 ## Integration Testing
 
-Live end-to-end integration tests across MongoDB (`src/db/mongodb/live_tests.rs`), PostgreSQL (`src/db/postgres/live_tests.rs`), and MySQL (`src/db/mysql/live_tests.rs`) are opt-in so ordinary `cargo test` runs without a container runtime:
+Live end-to-end integration tests across MongoDB (`tests/mongodb/live_tests.rs`), PostgreSQL (`tests/postgres/live_tests.rs`), and MySQL (`tests/mysql/live_tests.rs`) are opt-in so ordinary `cargo test` runs without a container runtime:
 
 - **Testcontainers (Docker or Podman):**
   ```sh

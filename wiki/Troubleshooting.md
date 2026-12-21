@@ -8,13 +8,13 @@ Ensure both GTK4 and GtkSourceView 5 development headers are installed:
 sudo apt-get install build-essential pkg-config libgtk-4-dev libgtksourceview-5-dev libglib2.0-dev libssl-dev
 ```
 
-## PostgreSQL passwords are not remembered across restarts
+## Passwords are not remembered across restarts
 
 Mind stores passwords in the D-Bus Secret Service (`org.freedesktop.secrets`, provided by
 `gnome-keyring`, KWallet Secret Service, or KeePassXC). If no Secret Service daemon is running in
 your session, Mind keeps passwords in memory for the current session only.
 
-## PostgreSQL TLS / SSL connection errors
+## TLS / SSL connection errors (PostgreSQL, MySQL, MongoDB)
 
 - Check **Options (alias, TLS/SSL)** in the `Connect` dialog (or click **Edit** on a saved
   profile).
@@ -24,6 +24,7 @@ your session, Mind keeps passwords in memory for the current session only.
 
 ## `VACUUM` or `REINDEX CONCURRENTLY` fails
 
-SQLite and PostgreSQL do not allow `VACUUM` (or `REINDEX CONCURRENTLY` in PostgreSQL) inside an
-active transaction block. Commit or roll back the open transaction first before running
+SQLite, PostgreSQL, and MySQL do not allow certain maintenance operations (such as `VACUUM` or
+`REINDEX CONCURRENTLY` in PostgreSQL, or `ANALYZE`/`OPTIMIZE`/`CHECK`/`REPAIR` in MySQL) inside
+an active transaction block. Commit or roll back the open transaction first before running
 maintenance.

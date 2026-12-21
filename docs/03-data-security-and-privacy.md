@@ -63,10 +63,10 @@ selected:
 
 | Mode | Encryption | Server Cert Check | Hostname Check | Notes |
 | --- | --- | --- | --- | --- |
-| `prefer` | TLS if supported | Yes when TLS used | Yes when TLS used | Default mode |
+| `prefer` | TLS if supported | Yes when TLS used | Yes when TLS used | Opportunistic TLS |
 | `require` | Required | No (unless verified) | No | Encrypts traffic without CA verification |
 | `verify-ca` | Required | Yes (System / custom PEM) | No | Validates certificate chain |
-| `verify-full` | Required | Yes (System / custom PEM) | Yes | Strictest verification mode |
+| `verify-full` | Required | Yes (System / custom PEM) | Yes | Default mode (strictest verification) |
 | `disable` | None | No | No | Displays explicit red unencrypted warning |
 
 ### MySQL TLS
@@ -106,5 +106,5 @@ Explicit TLS parameters supplied in a MongoDB connection URI (`mongodb+srv://`, 
   (such as `VACUUM` and `REINDEX CONCURRENTLY`) are guarded cleanly.
 - **SQLite File & Backup Safety:** Database backups use `rusqlite::backup` and reject overwriting
   the currently active database file.
-- **CSV Import Transactions:** CSV imports parse with strict RFC 4180 handling (`src/services/csv_import.rs`)
+- **CSV Import Transactions:** CSV imports parse with strict RFC 4180 handling (`src/services/csv_import/mod.rs`)
   and roll back cleanly inside a transaction if any row violates types or constraints.

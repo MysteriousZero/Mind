@@ -4,7 +4,7 @@ All notable changes to Mind will be documented in this file.
 
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-21
 
 ### Added
 - **Multi-backend engine abstraction (`DatabaseBackend`, `DriverRegistry`, `DbSession`):**
@@ -21,8 +21,8 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.
     sampled schema inference, collection/index management dialog, `mongodump`/`mongorestore`
     backup/restore integration, and MQL editor completion/diagnostics/formatting.
 - **Connection management UX:**
-  - `Connect` (`Ctrl+K`) dialog with Devicon DBMS tabs (SQLite, PostgreSQL, and upcoming
-    engines) and `Open` (`Ctrl+O`) searchable recent/saved connection picker.
+  - `Connect` (`Ctrl+K`) dialog with Devicon DBMS tabs (SQLite, PostgreSQL, MySQL, MongoDB, and
+    upcoming engines) and `Open` (`Ctrl+O`) searchable recent/saved connection picker.
   - Status bar connection switcher with pin, edit, and remove actions.
 - **Dialect-aware SQL workspace:**
   - Multi-tab GtkSourceView 5 editor with dirty state tracking, session recovery, bind variable
@@ -31,15 +31,18 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.
   - Transaction controls (`BEGIN`, `COMMIT`, `ROLLBACK`) with active transaction indicators and
     confirmation guards.
 - **Schema Explorer & Interactive ERD:**
-  - Schema-grouped object trees for SQLite and PostgreSQL (including views, materialized views,
-    foreign tables, indexes, triggers, functions, procedures, sequences, and enums/domains).
+  - Schema-grouped object trees for SQLite, PostgreSQL, and MySQL (including views, materialized views,
+    foreign tables, indexes, triggers, functions, procedures, sequences, and enums/domains), plus
+    sampled schema inference and index inspection for MongoDB.
   - Interactive ERD tab with automatic layout, node dragging, panning, zooming, and schema
     filtering.
 - **Data Browser, Import/Export & Maintenance:**
   - Paginated data browser with sorting, search, inline editing, insert/delete dialogs, CSV/JSON
     export, and RFC 4180 CSV import.
-  - Database maintenance (`ANALYZE`, `VACUUM`, `REINDEX`, `REFRESH MATERIALIZED VIEW`) and
-    read-only PostgreSQL administration views.
+  - Database maintenance (`ANALYZE`, `VACUUM`, `REINDEX`, `REFRESH MATERIALIZED VIEW`,
+    `OPTIMIZE TABLE`, `CHECK TABLE`, `REPAIR TABLE`), native dump/restore (`pg_dump`/`pg_restore`,
+    `mysqldump`/`mysql`, `mongodump`/`mongorestore`), and read-only administration views for
+    PostgreSQL, MySQL, and MongoDB.
 - **Customization & Theming:**
   - Dedicated `View` popover controls (panel switches, workspace/editor zoom, System/Light/Dark
     selector) and `Settings` workspace panel with shortcut rebinding.
