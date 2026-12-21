@@ -1,3 +1,4 @@
+mod command;
 mod methods;
 mod modifiers;
 mod values;
@@ -7,83 +8,11 @@ use self::modifiers::apply_chain_modifier;
 use self::values::expect_doc;
 use super::parser_lex::{MqlToken, MqlTokenKind, tokenize_mql};
 use crate::db::error::{DbError, DbResult};
-use mongodb::bson::{Bson, Document};
+pub(in crate::db::mongodb) use command::MongoCommand;
+use mongodb::bson::Bson;
 
 pub(in crate::db::mongodb) const DEFAULT_FIND_LIMIT: i64 = 200;
 pub(in crate::db::mongodb) const MAX_FIND_LIMIT: i64 = 5000;
-
-#[derive(Debug, Clone, PartialEq)]
-pub(in crate::db::mongodb) enum MongoCommand {
-    ShowDatabases,
-    ShowCollections,
-    RunCommand {
-        command: Document,
-        admin: bool,
-    },
-    Find {
-        collection: String,
-        filter: Document,
-        projection: Option<Document>,
-        sort: Option<Document>,
-        skip: Option<u64>,
-        limit: i64,
-    },
-    Count {
-        collection: String,
-        filter: Document,
-    },
-    EstimatedCount {
-        collection: String,
-    },
-    Distinct {
-        collection: String,
-        field: String,
-        filter: Document,
-    },
-    Aggregate {
-        collection: String,
-        pipeline: Vec<Document>,
-    },
-    InsertMany {
-        collection: String,
-        docs: Vec<Document>,
-    },
-    Update {
-        collection: String,
-        filter: Document,
-        update: Document,
-        many: bool,
-    },
-    Delete {
-        collection: String,
-        filter: Document,
-        many: bool,
-    },
-    Explain {
-        verbosity: String,
-        inner: Box<MongoCommand>,
-    },
-    CreateCollection {
-        name: String,
-        options: Document,
-    },
-    DropCollection {
-        name: String,
-    },
-    RenameCollection {
-        old_name: String,
-        new_name: String,
-    },
-    CreateIndex {
-        collection: String,
-        keys: Document,
-        options: Document,
-    },
-    DropIndex {
-        collection: String,
-        index_name: String,
-    },
-}
 
 pub fn parse_mql_diagnostic(raw: &str) -> Result<(), (usize, String)> {
     match parse_mongo_command(raw) {
