@@ -6,12 +6,127 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-26.04
+    outputs:
+      docs: ${{ steps.filter.outputs.docs }}
+      rust: ${{ steps.filter.outputs.rust }}
+      ci: ${{ steps.filter.outputs.ci }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            docs:
+              - 'README.md'
+              - 'CHANGELOG.md'
+              - 'CONTRIBUTING.md'
+              - 'SECURITY.md'
+              - 'CODE_OF_CONDUCT.md'
+              - 'docs/**'
+              - 'wiki/**'
+              - '.github/pull_request_template.md'
+            rust:
+              - 'src/**'
+              - 'tests/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'build.rs'
+              - 'resources/**'
+              - 'data/**'
+              - 'Makefile'
+            ci:
+              - '.github/workflows/**'
+              - '.github/docker/**'
+              - '.coderabbit.yml'
+
+  docs-check:
+    name: Documentation Check
+    needs: [changes]
+    if: ${{ needs.changes.outputs.docs == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate Markdown fences and relative links
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+
+          md_files = (
+              list(pathlib.Path(".").glob("*.md"))
+              + list(pathlib.Path("docs").glob("*.md"))
+              + list(pathlib.Path("wiki").glob("*.md"))
+          )
+          broken = []
+          unbalanced = []
+
+          for md in md_files:
+              text = md.read_text(encoding="utf-8")
+              fences = [l for l in text.splitlines() if l.strip().startswith("```")]
+              if len(fences) % 2 != 0:
+                  unbalanced.append(str(md))
+
+              if md.parts[0] == "wiki":
+                  continue
+              for m in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", text):
+                  target = m.group(1).strip()
+                  if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  target_path = target.split("#")[0]
+                  if not target_path:
+                      continue
+                  base = pathlib.Path(".") if target_path.startswith("/") else md.parent
+                  resolved = (base / target_path.lstrip("/")).resolve()
+                  if not resolved.exists():
+                      broken.append((str(md), target))
+
+          if unbalanced:
+              raise SystemExit(f"Unbalanced Markdown code/mermaid fences: {unbalanced}")
+          if broken:
+              raise SystemExit(f"Broken relative Markdown links: {broken}")
+          print(f"Validated {len(md_files)} Markdown files cleanly.")
+          PY
+
+  ci-check:
+    name: CI Workflow Validation
+    needs: [changes]
+    if: ${{ needs.changes.outputs.ci == 'true' }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate workflow YAML files
+        run: |
+          python3 - <<'PY'
+          import pathlib, yaml
+
+          workflows = sorted(pathlib.Path(".github/workflows").glob("*.yml"))
+          assert workflows, "No workflow files found"
+          for wf in workflows:
+              with wf.open("r", encoding="utf-8") as fh:
+                  yaml.safe_load(fh)
+          print(f"Validated {len(workflows)} workflow YAML files.")
+          PY
+
   check-and-test:
     name: Build, Clippy & Test
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/samsterzero/mind-ci:latest
@@ -42,6 +157,8 @@ jobs:
 
   mongodb-integration:
     name: MongoDB Live Integration Tests
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/samsterzero/mind-ci:latest
@@ -69,3 +186,24 @@ jobs:
         env:
           MIND_TEST_CONTAINERS: "1"
         run: cargo test live_mongodb_end_to_end_suite -- --nocapture
+
+  ci-status:
+    name: CI Status
+    runs-on: ubuntu-26.04
+    needs: [changes, docs-check, ci-check, check-and-test, mongodb-integration]
+    if: always()
+    steps:
+      - name: Evaluate required job outcomes
+        run: |
+          for result in \
+            "${{ needs.changes.result }}" \
+            "${{ needs.docs-check.result }}" \
+            "${{ needs.ci-check.result }}" \
+            "${{ needs.check-and-test.result }}" \
+            "${{ needs.mongodb-integration.result }}"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "A required CI job failed or was cancelled ($result)."
+              exit 1
+            fi
+          done
+          echo "All triggered CI checks succeeded."
