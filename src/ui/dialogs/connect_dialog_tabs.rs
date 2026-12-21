@@ -113,6 +113,7 @@ fn coming_soon_tooltip(name: &str) -> String {
 pub(super) fn build_muted_tab(spec: &ComingSoonDbms) -> Button {
     let tab = Button::new();
     let tooltip = coming_soon_tooltip(spec.tooltip_name);
+    tab.add_css_class("flat");
     tab.add_css_class("dbms-tab-muted");
     tab.set_hexpand(true);
     tab.set_focusable(false);

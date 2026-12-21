@@ -365,14 +365,19 @@ button.dbms-tab-muted {
     min-width: 0;
     padding: 8px 6px;
     border-radius: 7px;
-    background: transparent;
+    background-color: transparent;
+    background-image: none;
     box-shadow: none;
     border: 1px solid transparent;
     opacity: 0.38;
 }
 
-button.dbms-tab-muted:hover {
-    background-color: alpha(currentColor, 0.03);
+button.dbms-tab-muted:hover,
+button.dbms-tab-muted:active {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    border-color: transparent;
     opacity: 0.52;
 }
 
