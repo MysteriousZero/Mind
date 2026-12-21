@@ -1,6 +1,7 @@
 use crate::db::registry::DriverRegistry;
 use crate::ui::components::icon;
 use crate::ui::dialogs::database_dialog::pick_sqlite_file;
+use crate::ui::dialogs::mysql_dialog::MysqlForm;
 use crate::ui::dialogs::postgres_dialog::{PostgresDialogResult, PostgresForm, spawn_connect_task};
 use gtk::prelude::*;
 use gtk::{
@@ -10,134 +11,6 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-
-#[derive(Clone)]
-struct MysqlForm {
-    widget: GtkBox,
-    host: gtk::Entry,
-    port: gtk::Entry,
-    database: gtk::Entry,
-    user: gtk::Entry,
-    password: gtk::PasswordEntry,
-    name: gtk::Entry,
-    remember: gtk::CheckButton,
-}
-
-impl MysqlForm {
-    fn build(initial: Option<&crate::db::backend::ConnectionConfig>) -> Self {
-        use gtk::{Entry, Grid, PasswordEntry};
-        let widget = GtkBox::new(Orientation::Vertical, 8);
-        let grid = Grid::new();
-        grid.set_row_spacing(8);
-        grid.set_column_spacing(12);
-        let name = Entry::new();
-        name.set_placeholder_text(Some("Optional profile name"));
-        let host = Entry::new();
-        host.set_text(initial.and_then(|c| c.param("host")).unwrap_or("localhost"));
-        let port = Entry::new();
-        port.set_text(initial.and_then(|c| c.param("port")).unwrap_or("3306"));
-        let database = Entry::new();
-        database.set_text(initial.and_then(|c| c.param("database")).unwrap_or(""));
-        let user = Entry::new();
-        user.set_text(initial.and_then(|c| c.param("user")).unwrap_or(""));
-        let password = PasswordEntry::new();
-        password.set_show_peek_icon(true);
-        if let Some(pw) = initial.and_then(|c| c.param("password")) {
-            password.set_text(pw)
-        }
-        for (i, (label, entry)) in [
-            ("Profile name", &name),
-            ("Host", &host),
-            ("Port", &port),
-            ("Database", &database),
-            ("User", &user),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let l = Label::new(Some(label));
-            l.set_xalign(0.0);
-            l.add_css_class("dim-label");
-            grid.attach(&l, 0, i as i32, 1, 1);
-            grid.attach(entry, 1, i as i32, 1, 1);
-            entry.set_hexpand(true);
-        }
-        let password_label = Label::new(Some("Password"));
-        password_label.set_xalign(0.0);
-        password_label.add_css_class("dim-label");
-        grid.attach(&password_label, 0, 5, 1, 1);
-        grid.attach(&password, 1, 5, 1, 1);
-        password.set_hexpand(true);
-        let remember = gtk::CheckButton::with_label("Save this connection");
-        remember.set_active(true);
-        grid.attach(&remember, 1, 6, 1, 1);
-        let tls = Label::new(Some(
-            "TLS is enabled when the server offers it; provide sslrootcert in an edited profile to verify a private CA.",
-        ));
-        tls.add_css_class("dim-label");
-        tls.set_wrap(true);
-        widget.append(&grid);
-        widget.append(&tls);
-        Self {
-            widget,
-            host,
-            port,
-            database,
-            user,
-            password,
-            name,
-            remember,
-        }
-    }
-    fn read_inputs(
-        &self,
-    ) -> Result<(Option<String>, crate::db::backend::ConnectionConfig), String> {
-        let host = self.host.text().trim().to_string();
-        let port = self.port.text().trim().to_string();
-        let db = self.database.text().trim().to_string();
-        let user = self.user.text().trim().to_string();
-        if host.is_empty() || user.is_empty() {
-            return Err("Host and User are required.".into());
-        }
-        if port.parse::<u16>().is_err() {
-            return Err("Port must be a number between 1 and 65535.".into());
-        }
-        let name = self.name.text().trim().to_string();
-        let mut cfg = crate::db::backend::ConnectionConfig::new("mysql")
-            .with_param("host", host)
-            .with_param("port", port)
-            .with_param("user", user)
-            .with_param("password", self.password.text());
-        if !db.is_empty() {
-            cfg = cfg.with_param("database", db)
-        }
-        Ok(((!name.is_empty()).then_some(name), cfg))
-    }
-    fn save_connection_checked(&self) -> bool {
-        self.remember.is_active()
-    }
-    fn set_sensitive(&self, sensitive: bool) {
-        self.widget.set_sensitive(sensitive)
-    }
-    fn connect_activate(&self, submit: impl Fn() + Clone + 'static) {
-        for entry in [&self.host, &self.port, &self.database, &self.user] {
-            let submit = submit.clone();
-            entry.connect_activate(move |_| submit());
-        }
-        let submit = submit.clone();
-        self.password.connect_activate(move |_| submit());
-    }
-    fn sync_keyring(
-        &self,
-        name: Option<&str>,
-        config: &crate::db::backend::ConnectionConfig,
-        remember: bool,
-    ) {
-        let _ = crate::ui::dialogs::postgres_dialog::sync_keyring_secret(
-            remember, false, None, None, name, config,
-        );
-    }
-}
 
 struct ComingSoonDbms {
     icon_name: &'static str,
@@ -304,7 +177,10 @@ pub fn show_connect_dialog(
     });
     pg_form.widget.set_visible(false);
     outer.append(&pg_form.widget);
-    let mysql_form = MysqlForm::build(None);
+    let mysql_form = MysqlForm::build(&dialog, None, None, true, {
+        let show = show_feedback.clone();
+        move |msg, err| show(msg, err)
+    });
     mysql_form.widget.set_visible(false);
     outer.append(&mysql_form.widget);
 
@@ -332,30 +208,45 @@ pub fn show_connect_dialog(
 
     // Toggle visible field set based on active DBMS tab.
     {
-        let sqlite_tab_ref = sqlite_tab.clone();
-        let pg_tab = pg_tab.clone();
-        let sqlite_panel = sqlite_panel.clone();
-        let pg_widget = pg_form.widget.clone();
-        let pg_form = pg_form.clone();
-        let mysql_tab = mysql_tab.clone();
-        let mysql_widget = mysql_form.widget.clone();
-        let test_btn = test_btn.clone();
-        let feedback_label = feedback_label.clone();
-        let dialog_resize = dialog.clone();
+        let sync_tabs = Rc::new({
+            let sqlite_tab = sqlite_tab.clone();
+            let pg_tab = pg_tab.clone();
+            let mysql_tab = mysql_tab.clone();
+            let sqlite_panel = sqlite_panel.clone();
+            let pg_widget = pg_form.widget.clone();
+            let pg_form = pg_form.clone();
+            let mysql_widget = mysql_form.widget.clone();
+            let mysql_form = mysql_form.clone();
+            let test_btn = test_btn.clone();
+            let feedback_label = feedback_label.clone();
+            let dialog_resize = dialog.clone();
 
-        sqlite_tab.connect_toggled(move |_| {
-            let is_sqlite = sqlite_tab_ref.is_active();
-            let is_postgres = pg_tab.is_active();
-            sqlite_panel.set_visible(is_sqlite);
-            pg_widget.set_visible(is_postgres);
-            mysql_widget.set_visible(!is_sqlite && !is_postgres);
-            test_btn.set_visible(!is_sqlite);
-            feedback_label.set_visible(false);
-            dialog_resize.set_default_size(DIALOG_WIDTH, -1);
-            if !is_sqlite && is_postgres {
-                pg_form.grab_default_focus(false);
+            move || {
+                let is_sqlite = sqlite_tab.is_active();
+                let is_postgres = pg_tab.is_active();
+                let is_mysql = mysql_tab.is_active();
+                sqlite_panel.set_visible(is_sqlite);
+                pg_widget.set_visible(is_postgres);
+                mysql_widget.set_visible(is_mysql);
+                test_btn.set_visible(!is_sqlite);
+                feedback_label.set_visible(false);
+                dialog_resize.set_default_size(DIALOG_WIDTH, -1);
+                if is_postgres {
+                    pg_form.grab_default_focus(false);
+                } else if is_mysql {
+                    mysql_form.grab_default_focus(false);
+                }
             }
         });
+
+        for tab in [&sqlite_tab, &pg_tab, &mysql_tab] {
+            let sync = sync_tabs.clone();
+            tab.connect_toggled(move |btn| {
+                if btn.is_active() {
+                    sync();
+                }
+            });
+        }
     }
 
     // SQLite Browse… / Create new… pickers.
@@ -395,6 +286,7 @@ pub fn show_connect_dialog(
     let set_busy = {
         let sqlite_tab = sqlite_tab.clone();
         let pg_tab = pg_tab.clone();
+        let mysql_tab = mysql_tab.clone();
         let browse_btn = browse_btn.clone();
         let create_btn = create_btn.clone();
         let pg_form = pg_form.clone();
@@ -535,7 +427,11 @@ pub fn show_connect_dialog(
                 Ok(backend) => {
                     if save_conn {
                         if cfg_done.driver == "mysql" {
-                            mysql_form_done.sync_keyring(custom_name.as_deref(), &cfg_done, true);
+                            let _ = mysql_form_done.sync_keyring(
+                                custom_name.as_deref(),
+                                &cfg_done,
+                                true,
+                            );
                         } else {
                             let _ =
                                 pg_form_done.sync_keyring(custom_name.as_deref(), &cfg_done, true);
