@@ -197,13 +197,15 @@ jobs:
             Copy-Item -Destination $packageRoot -Force
 
           # Pre-generate gdk-pixbuf loaders.cache with relative paths so it works in any install dir.
-          $loaderDirectory = "$gtkPackage\lib\gdk-pixbuf-2.0\2.10.0\loaders"
-          $loaderQuery = "$gtkPackage\bin\gdk-pixbuf-query-loaders.exe"
-          $loaderCache = "$gtkPackage\lib\gdk-pixbuf-2.0\2.10.0\loaders.cache"
+          $resolvedPackageRoot = (Resolve-Path $packageRoot).Path
+          $resolvedGtkPackage = Join-Path $resolvedPackageRoot "gtk"
+          $loaderDirectory = Join-Path $resolvedGtkPackage "lib\gdk-pixbuf-2.0\2.10.0\loaders"
+          $loaderQuery = Join-Path $resolvedGtkPackage "bin\gdk-pixbuf-query-loaders.exe"
+          $loaderCache = Join-Path $resolvedGtkPackage "lib\gdk-pixbuf-2.0\2.10.0\loaders.cache"
 
           if ((Test-Path $loaderQuery) -and (Test-Path $loaderDirectory)) {
-              $env:PATH = "$packageRoot;$gtkPackage\bin;$env:PATH"
-              Push-Location $packageRoot
+              $env:PATH = "$resolvedPackageRoot;$resolvedGtkPackage\bin;$env:PATH"
+              Push-Location $resolvedPackageRoot
               try {
                   $loaders = @(
                       Get-ChildItem $loaderDirectory -Filter "*.dll" |
