@@ -3,5 +3,8 @@ pub mod results;
 pub mod schema_browser;
 pub mod schema_tree;
 pub mod settings;
+mod settings_cards;
+mod settings_general;
 pub mod settings_shortcuts;
+mod settings_shortcuts_dialog;
 pub mod settings_theme;

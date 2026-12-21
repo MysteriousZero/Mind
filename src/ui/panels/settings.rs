@@ -1,70 +1,20 @@
-use crate::app::preferences::{
-    ALLOWED_PAGE_SIZES, ALLOWED_TAB_WIDTHS, AppPreferences, DEFAULT_EDITOR_FONT_SIZE,
-    DEFAULT_THEME_ID, MAX_EDITOR_FONT_SIZE, MIN_EDITOR_FONT_SIZE,
-};
+use super::settings_cards::{build_general_cards, button_content};
+use super::settings_general::{GeneralWireCtx, PrefsEmitFn, wire_general_signals};
+use crate::app::preferences::AppPreferences;
 use crate::ui::components::icon;
 use crate::ui::panels::settings_shortcuts::ShortcutsSettingsSection;
 use crate::ui::panels::settings_theme::AppearanceSettingsSection;
 use crate::ui::theme::{ThemeManager, ThemeSnapshot};
 use gtk::prelude::*;
 use gtk::{
-    Align, Box as GtkBox, Button, DropDown, GestureClick, Grid, Label, Orientation, PolicyType,
-    ScrolledWindow, Stack, Switch, ToggleButton, gdk,
+    Align, Box as GtkBox, Button, GestureClick, Label, Orientation, PolicyType, ScrolledWindow,
+    Stack, ToggleButton, gdk,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-const TAB_WIDTH_LABELS: [&str; 3] = ["2 spaces", "4 spaces", "8 spaces"];
-const PAGE_SIZE_LABELS: [&str; 5] = ["25 rows", "50 rows", "100 rows", "250 rows", "500 rows"];
-
-fn card_box() -> GtkBox {
-    let card = GtkBox::new(Orientation::Vertical, 10);
-    card.add_css_class("settings-card");
-    card
-}
-
-fn section_heading(icon_name: &str, text: &str) -> GtkBox {
-    let row = GtkBox::new(Orientation::Horizontal, 8);
-    row.set_valign(Align::Center);
-    let img = icon::sized_image(icon_name, 16);
-    let label = Label::new(Some(text));
-    label.set_xalign(0.0);
-    label.add_css_class("heading");
-    row.append(&img);
-    row.append(&label);
-    row
-}
-
-fn button_content(icon_name: &str, text: &str) -> GtkBox {
-    let row = GtkBox::new(Orientation::Horizontal, 6);
-    row.set_valign(Align::Center);
-    row.append(&icon::sized_image(icon_name, 14));
-    row.append(&Label::new(Some(text)));
-    row
-}
-
-fn setting_label(text: &str) -> Label {
-    let title = Label::new(Some(text));
-    title.set_xalign(0.0);
-    title.set_hexpand(true);
-    title.set_valign(Align::Center);
-    title
-}
-
-fn toggle_row(title: &str) -> (GtkBox, Switch) {
-    let row = GtkBox::new(Orientation::Horizontal, 16);
-    row.set_valign(Align::Center);
-
-    let switch = Switch::new();
-    switch.add_css_class("view-switch");
-    switch.set_valign(Align::Center);
-
-    row.append(&setting_label(title));
-    row.append(&switch);
-    (row, switch)
-}
-
-type SettingsSyncFn = Rc<dyn Fn(&AppPreferences, Option<&ThemeSnapshot>)>;
+pub(super) type SettingsSyncFn = Rc<dyn Fn(&AppPreferences, Option<&ThemeSnapshot>)>;
+pub(super) type PrefsApplyFn = Rc<dyn Fn(&AppPreferences)>;
 
 #[derive(Clone)]
 pub struct SettingsWorkspaceTab {
@@ -168,9 +118,9 @@ impl SettingsWorkspaceTab {
 
         let prefs_state = Rc::new(RefCell::new(initial.clone()));
         let suppress_sync = Rc::new(Cell::new(false));
-        let on_apply = Rc::new(on_apply);
+        let on_apply: PrefsApplyFn = Rc::new(on_apply);
 
-        let emit_change = {
+        let emit_change: PrefsEmitFn = {
             let suppress_sync = suppress_sync.clone();
             let prefs_state = prefs_state.clone();
             let on_apply = on_apply.clone();
@@ -192,74 +142,7 @@ impl SettingsWorkspaceTab {
         };
         general_page.append(&appearance.root);
 
-        // SQL Editor card
-        let editor_card = card_box();
-        editor_card.append(&section_heading("code-2", "SQL Editor"));
-
-        let editor_grid = Grid::new();
-        editor_grid.set_row_spacing(10);
-        editor_grid.set_column_spacing(16);
-
-        let font_controls = GtkBox::new(Orientation::Horizontal, 2);
-        font_controls.set_valign(Align::Center);
-        font_controls.set_halign(Align::End);
-
-        let font_dec_btn = Button::with_label("-");
-        font_dec_btn.add_css_class("view-zoom-btn");
-        font_dec_btn.set_tooltip_text(Some("Decrease font size"));
-
-        let font_reset_btn = Button::with_label(&format!("{DEFAULT_EDITOR_FONT_SIZE}pt"));
-        font_reset_btn.add_css_class("flat");
-        font_reset_btn.add_css_class("view-zoom-value");
-        font_reset_btn.set_tooltip_text(Some("Reset font size to default"));
-
-        let font_inc_btn = Button::with_label("+");
-        font_inc_btn.add_css_class("view-zoom-btn");
-        font_inc_btn.set_tooltip_text(Some("Increase font size"));
-
-        font_controls.append(&font_dec_btn);
-        font_controls.append(&font_reset_btn);
-        font_controls.append(&font_inc_btn);
-
-        let tab_dropdown = DropDown::from_strings(&TAB_WIDTH_LABELS);
-        tab_dropdown.set_valign(Align::Center);
-
-        editor_grid.attach(&setting_label("Font size"), 0, 0, 1, 1);
-        editor_grid.attach(&font_controls, 1, 0, 1, 1);
-        editor_grid.attach(&setting_label("Indentation width"), 0, 1, 1, 1);
-        editor_grid.attach(&tab_dropdown, 1, 1, 1, 1);
-        editor_card.append(&editor_grid);
-
-        let (spaces_row, spaces_switch) = toggle_row("Insert spaces instead of tabs");
-        let (line_numbers_row, line_numbers_switch) = toggle_row("Show line numbers");
-        let (current_line_row, current_line_switch) = toggle_row("Highlight current line");
-        let (auto_indent_row, auto_indent_switch) = toggle_row("Auto-indent new lines");
-        let (toolbar_row, toolbar_switch) = toggle_row("Show floating editor action toolbar");
-        editor_card.append(&spaces_row);
-        editor_card.append(&line_numbers_row);
-        editor_card.append(&current_line_row);
-        editor_card.append(&auto_indent_row);
-        editor_card.append(&toolbar_row);
-        general_page.append(&editor_card);
-
-        // Data Browser & Workspace card
-        let workspace_card = card_box();
-        workspace_card.append(&section_heading("table", "Data Browser & Workspace"));
-
-        let browser_grid = Grid::new();
-        browser_grid.set_row_spacing(10);
-        browser_grid.set_column_spacing(16);
-
-        let page_size_dropdown = DropDown::from_strings(&PAGE_SIZE_LABELS);
-        page_size_dropdown.set_valign(Align::Center);
-        browser_grid.attach(&setting_label("Rows per page"), 0, 0, 1, 1);
-        browser_grid.attach(&page_size_dropdown, 1, 0, 1, 1);
-        workspace_card.append(&browser_grid);
-
-        let (restore_row, restore_switch) = toggle_row("Reopen last database workspace on startup");
-        workspace_card.append(&restore_row);
-        general_page.append(&workspace_card);
-
+        let controls = build_general_cards(&general_page, reset_btn);
         pages_stack.add_titled(&general_page, Some("general"), "General");
 
         let shortcuts_section =
@@ -312,143 +195,19 @@ impl SettingsWorkspaceTab {
                 on_close_btn();
             });
         }
-
-        let sync_font_stepper = {
-            let font_dec_btn = font_dec_btn.clone();
-            let font_reset_btn = font_reset_btn.clone();
-            let font_inc_btn = font_inc_btn.clone();
-            Rc::new(move |size: u32| {
-                font_reset_btn.set_label(&format!("{size}pt"));
-                font_dec_btn.set_sensitive(size > MIN_EDITOR_FONT_SIZE);
-                font_inc_btn.set_sensitive(size < MAX_EDITOR_FONT_SIZE);
-            })
-        };
-
-        let sync_controls: SettingsSyncFn = {
-            let suppress_sync = suppress_sync.clone();
-            let sync_font_stepper = sync_font_stepper.clone();
-            let appearance = appearance.clone();
-            let tab_dropdown = tab_dropdown.clone();
-            let spaces_switch = spaces_switch.clone();
-            let line_numbers_switch = line_numbers_switch.clone();
-            let current_line_switch = current_line_switch.clone();
-            let auto_indent_switch = auto_indent_switch.clone();
-            let toolbar_switch = toolbar_switch.clone();
-            let page_size_dropdown = page_size_dropdown.clone();
-            let restore_switch = restore_switch.clone();
-
-            Rc::new(
-                move |prefs: &AppPreferences, snapshot: Option<&ThemeSnapshot>| {
-                    suppress_sync.set(true);
-                    appearance.sync(prefs, snapshot);
-                    sync_font_stepper(prefs.editor_font_size);
-                    let tab_idx = ALLOWED_TAB_WIDTHS
-                        .iter()
-                        .position(|&w| w == prefs.tab_width)
-                        .unwrap_or(1) as u32;
-                    tab_dropdown.set_selected(tab_idx);
-                    spaces_switch.set_active(prefs.insert_spaces);
-                    line_numbers_switch.set_active(prefs.show_line_numbers);
-                    current_line_switch.set_active(prefs.highlight_current_line);
-                    auto_indent_switch.set_active(prefs.auto_indent);
-                    toolbar_switch.set_active(prefs.show_editor_toolbar);
-                    let page_idx = ALLOWED_PAGE_SIZES
-                        .iter()
-                        .position(|&s| s == prefs.browse_page_size)
-                        .unwrap_or(2) as u32;
-                    page_size_dropdown.set_selected(page_idx);
-                    restore_switch.set_active(prefs.restore_last_workspace);
-                    shortcuts_section.sync(prefs);
-                    suppress_sync.set(false);
-                },
-            )
-        };
-
-        sync_controls(&initial, None);
-
-        let apply_font_size = {
-            let emit = emit_change.clone();
-            let sync_font_stepper = sync_font_stepper.clone();
-            Rc::new(move |target: u32| {
-                let size = target.clamp(MIN_EDITOR_FONT_SIZE, MAX_EDITOR_FONT_SIZE);
-                sync_font_stepper(size);
-                emit(Box::new(move |p| p.editor_font_size = size));
-            })
-        };
-        {
-            let prefs_state = prefs_state.clone();
-            let apply_font_size = apply_font_size.clone();
-            font_dec_btn.connect_clicked(move |_| {
-                let current = prefs_state.borrow().editor_font_size;
-                apply_font_size(current.saturating_sub(1));
-            });
-        }
-        {
-            let apply_font_size = apply_font_size.clone();
-            font_reset_btn.connect_clicked(move |_| {
-                apply_font_size(DEFAULT_EDITOR_FONT_SIZE);
-            });
-        }
-        {
-            let prefs_state = prefs_state.clone();
-            let apply_font_size = apply_font_size.clone();
-            font_inc_btn.connect_clicked(move |_| {
-                let current = prefs_state.borrow().editor_font_size;
-                apply_font_size(current.saturating_add(1));
-            });
-        }
-        {
-            let emit = emit_change.clone();
-            tab_dropdown.connect_selected_notify(move |dd| {
-                let width = ALLOWED_TAB_WIDTHS
-                    .get(dd.selected() as usize)
-                    .copied()
-                    .unwrap_or(4);
-                emit(Box::new(move |p| p.tab_width = width));
-            });
-        }
-
-        let connect_switch = |sw: &Switch, setter: fn(&mut AppPreferences, bool)| {
-            let emit = emit_change.clone();
-            sw.connect_active_notify(move |s| {
-                let active = s.is_active();
-                emit(Box::new(move |p| setter(p, active)));
-            });
-        };
-        connect_switch(&spaces_switch, |p, v| p.insert_spaces = v);
-        connect_switch(&line_numbers_switch, |p, v| p.show_line_numbers = v);
-        connect_switch(&current_line_switch, |p, v| p.highlight_current_line = v);
-        connect_switch(&auto_indent_switch, |p, v| p.auto_indent = v);
-        connect_switch(&toolbar_switch, |p, v| p.show_editor_toolbar = v);
-        {
-            let emit = emit_change.clone();
-            page_size_dropdown.connect_selected_notify(move |dd| {
-                let size = ALLOWED_PAGE_SIZES
-                    .get(dd.selected() as usize)
-                    .copied()
-                    .unwrap_or(100);
-                emit(Box::new(move |p| p.browse_page_size = size));
-            });
-        }
-        connect_switch(&restore_switch, |p, v| p.restore_last_workspace = v);
-
-        {
-            let prefs_state = prefs_state.clone();
-            let theme_mgr = theme_mgr.clone();
-            let appearance = appearance.clone();
-            let sync_controls = sync_controls.clone();
-            let on_apply = on_apply.clone();
-            reset_btn.connect_clicked(move |_| {
-                appearance.cancel_preview();
-                theme_mgr.borrow_mut().set_active_theme(DEFAULT_THEME_ID);
-                let defaults = AppPreferences::default();
-                *prefs_state.borrow_mut() = defaults.clone();
-                let snap = theme_mgr.borrow().snapshot();
-                sync_controls(&defaults, Some(&snap));
-                on_apply(&defaults);
-            });
-        }
-
+        let sync_controls = wire_general_signals(
+            &controls,
+            GeneralWireCtx {
+                initial: &initial,
+                prefs_state: &prefs_state,
+                suppress_sync: &suppress_sync,
+                emit_change: &emit_change,
+                on_apply: &on_apply,
+                theme_mgr: &theme_mgr,
+                appearance: &appearance,
+                shortcuts_section: &shortcuts_section,
+            },
+        );
         Self {
             tab_widget,
             page,
