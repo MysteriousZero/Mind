@@ -24,8 +24,9 @@ flowchart LR
 | Transactions | Yes | Yes | Yes | Replica Set / Sharded Only |
 | Explain Plan | Yes | Yes | Yes | Yes (`executionStats`) |
 | CSV Import | Yes | Yes | Yes | Yes |
-| Backup / Restore | Native | No | No | External (`mongodump` / `mongorestore`) |
-| Query Cancellation | Yes | Yes | Yes | No |
+| Backup / Restore | Native | External (`pg_dump` / `pg_restore`) | External (`mysqldump` / `mysql`) | External (`mongodump` / `mongorestore`) |
+| Query Cancellation | Yes | Yes | Yes | No (`query_cancellation: false`) |
+| Go to Definition (`F12`) | Yes | Yes | Yes | Collections & Views (`db.<name>`) |
 | Bind Parameters (`?`, `:id`) | Yes | Yes | Yes | No (rejected explicitly) |
 
 ---
@@ -84,11 +85,13 @@ Mind parses a safe, deterministic subset of MQL without executing arbitrary Java
 
 ## Integration Testing
 
-Live MongoDB end-to-end tests (`src/db/mongodb/live_tests.rs`) are opt-in so ordinary `cargo test` runs without a container runtime:
+Live end-to-end integration tests across MongoDB (`src/db/mongodb/live_tests.rs`), PostgreSQL (`src/db/postgres/live_tests.rs`), and MySQL (`src/db/mysql/live_tests.rs`) are opt-in so ordinary `cargo test` runs without a container runtime:
 
 - **Testcontainers (Docker or Podman):**
   ```sh
-  MIND_TEST_CONTAINERS=1 cargo test live_mongodb_end_to_end_suite -- --nocapture
+  MIND_TEST_CONTAINERS=1 cargo test live_ -- --nocapture
   ```
-  With rootless Podman, ensure `systemctl --user start podman.socket` is active and set `DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock`. Testcontainers uses `mongo:7` with a dynamically mapped port and cleans up the container on exit or panic.
-- **External MongoDB URI:** Set `MIND_TEST_MONGODB_URL` (e.g. `mongodb://127.0.0.1:27017/mind_test?tls=false`) to target an existing server instead of starting a container.
+  With rootless Podman, ensure `systemctl --user start podman.socket` is active and set `DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock`. Testcontainers starts `mongo:7`, `postgres:16-alpine`, and `mysql:8.1` with dynamically mapped ports and cleans up containers on exit or panic.
+- **External Server URLs:** Set `MIND_TEST_MONGODB_URL`, or set `MIND_TEST_ALLOW_EXTERNAL_DB=1` with `MIND_TEST_POSTGRES_URL` / `MIND_TEST_MYSQL_URL` targeting dedicated **disposable** test databases (PostgreSQL/MySQL require the DB name to contain `test` or `mind_it`, and system/default databases are always rejected).
+- **MongoDB Replica-Set Transactions:** Covered automatically when `MIND_TEST_CONTAINERS=1` via a single-node `mongo:7` `rs0` container, or set `MIND_TEST_MONGODB_RS_URL` to target an external replica set.
+- **Go to Definition (`F12`):** Resolves `db.<collection>` and `db."<collection>"` references against known collections and views in the Schema Explorer; inferred document fields and SQL CTE semantics are not applied.

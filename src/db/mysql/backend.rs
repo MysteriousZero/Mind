@@ -1,8 +1,8 @@
 use super::connection::MySqlDatabase;
 use crate::db::backend::{
-    BackendCapabilities, CancelToken, ConnectionConfig, CsvImportReport, CsvImportRequest,
-    DatabaseBackend, InspectionOutcome, InspectionReportKind, IntegrityCheckMode,
-    IntegrityCheckReport, MaintenanceOperation, MaintenanceReport,
+    BackendCapabilities, BackupReport, CancelToken, ConnectionConfig, CsvImportReport,
+    CsvImportRequest, DatabaseBackend, InspectionOutcome, InspectionReportKind, IntegrityCheckMode,
+    IntegrityCheckReport, MaintenanceOperation, MaintenanceReport, RestoreReport,
 };
 use crate::db::error::DbResult;
 use crate::db::query::{
@@ -11,6 +11,7 @@ use crate::db::query::{
 use crate::db::schema::SchemaSnapshot;
 use mysql::prelude::Queryable;
 use mysql::{Conn, OptsBuilder};
+use std::path::Path;
 
 struct MySqlCancelHandle {
     opts: OptsBuilder,
@@ -48,7 +49,7 @@ impl DatabaseBackend for MySqlBackend {
             explain_plan: true,
             integrity_check: true,
             foreign_key_check: false,
-            backup_restore: false,
+            backup_restore: true,
             csv_import: true,
             query_cancellation: true,
             maintenance: true,
@@ -138,5 +139,13 @@ impl DatabaseBackend for MySqlBackend {
 
     fn inspect_stats(&self, kind: InspectionReportKind) -> DbResult<InspectionOutcome> {
         self.db.inspect_stats(kind)
+    }
+
+    fn backup_to(&self, dest_path: &Path) -> DbResult<BackupReport> {
+        self.db.backup_to(dest_path)
+    }
+
+    fn restore_from(&mut self, source_path: &Path) -> DbResult<RestoreReport> {
+        self.db.restore_from(source_path)
     }
 }

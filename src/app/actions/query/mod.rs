@@ -1,5 +1,7 @@
 mod editor_actions;
 mod execution;
+mod execution_batch;
+mod execution_explain;
 
 use gtk::{ApplicationWindow, Label};
 use std::cell::RefCell;

@@ -1,9 +1,10 @@
+use super::csv_import_preview::{
+    DELIMITERS, EvaluatedImport, PreviewControls, build_refresh_preview,
+};
 use crate::db::backend::CsvImportRequest;
 use crate::db::schema::SchemaSnapshot;
 use crate::services::csv_import::{
-    CsvColumnMapping, ParsedCsv, build_typed_rows, column_metadata_list, detect_delimiter,
-    infer_column_types, map_csv_to_existing_table, mappings_for_new_table, parse_csv_str,
-    sanitize_identifier,
+    build_typed_rows, column_metadata_list, detect_delimiter, sanitize_identifier,
 };
 use gtk::prelude::*;
 use gtk::{
@@ -13,36 +14,6 @@ use gtk::{
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-
-const PREVIEW_ROW_LIMIT: usize = 12;
-const PREVIEW_CELL_MAX_CHARS: usize = 48;
-
-const DELIMITERS: &[(char, &str)] = &[
-    (',', "Comma (,)"),
-    ('\t', "Tab (\\t)"),
-    (';', "Semicolon (;)"),
-    ('|', "Pipe (|)"),
-];
-
-fn truncate_preview(text: &str) -> String {
-    let single_line = text.replace('\r', "").replace('\n', " ⏎ ");
-    if single_line.chars().count() <= PREVIEW_CELL_MAX_CHARS {
-        return single_line;
-    }
-    let truncated: String = single_line
-        .chars()
-        .take(PREVIEW_CELL_MAX_CHARS - 1)
-        .collect();
-    format!("{truncated}…")
-}
-
-struct EvaluatedImport {
-    parsed: ParsedCsv,
-    mappings: Vec<CsvColumnMapping>,
-    create_table: bool,
-    table_name: String,
-    empty_as_null: bool,
-}
 
 pub fn show_csv_import_dialog(
     parent: &ApplicationWindow,
@@ -196,153 +167,22 @@ pub fn show_csv_import_dialog(
 
     let current_eval: Rc<RefCell<Option<EvaluatedImport>>> = Rc::new(RefCell::new(None));
 
-    let refresh_preview = {
-        let raw_csv = Rc::new(raw_csv);
-        let existing_tables = Rc::new(existing_tables);
-        let summary_label = summary_label.clone();
-        let mode_dropdown = mode_dropdown.clone();
-        let new_table_entry = new_table_entry.clone();
-        let existing_dropdown = existing_dropdown.clone();
-        let delimiter_dropdown = delimiter_dropdown.clone();
-        let header_check = header_check.clone();
-        let empty_null_check = empty_null_check.clone();
-        let preview_container = preview_container.clone();
-        let error_label = error_label.clone();
-        let import_btn = import_btn.clone();
-        let current_eval = current_eval.clone();
-
-        Rc::new(move || {
-            while let Some(child) = preview_container.first_child() {
-                preview_container.remove(&child);
-            }
-
-            let append_mode = mode_dropdown.selected() == 1 && !existing_tables.is_empty();
-            new_table_entry.set_visible(!append_mode);
-            existing_dropdown.set_visible(append_mode);
-
-            let delim_idx = delimiter_dropdown.selected() as usize;
-            let delimiter = DELIMITERS.get(delim_idx).map(|(c, _)| *c).unwrap_or(',');
-            let has_header = header_check.is_active();
-            let empty_as_null = empty_null_check.is_active();
-
-            let parsed = match parse_csv_str(&raw_csv, has_header, delimiter) {
-                Ok(p) => p,
-                Err(err) => {
-                    summary_label.set_text(&format!("{file_name} — parse error"));
-                    error_label.set_text(&err);
-                    error_label.set_visible(true);
-                    import_btn.set_sensitive(false);
-                    *current_eval.borrow_mut() = None;
-                    return;
-                }
-            };
-
-            summary_label.set_text(&format!(
-                "{file_name} — {} data row(s) × {} column(s)",
-                parsed.rows.len(),
-                parsed.headers.len()
-            ));
-
-            let (table_name, mappings_res) = if append_mode {
-                let idx = existing_dropdown.selected() as usize;
-                let Some(table) = existing_tables.get(idx) else {
-                    error_label.set_text("Select a target table.");
-                    error_label.set_visible(true);
-                    import_btn.set_sensitive(false);
-                    *current_eval.borrow_mut() = None;
-                    return;
-                };
-                (
-                    table.name.clone(),
-                    map_csv_to_existing_table(&parsed, table),
-                )
-            } else {
-                let name = new_table_entry.text().trim().to_string();
-                let inferred = infer_column_types(&parsed, empty_as_null);
-                let mappings = mappings_for_new_table(&parsed, &inferred);
-                let res = if name.is_empty() {
-                    Err("Enter a name for the new table.".to_string())
-                } else if existing_tables
-                    .iter()
-                    .any(|t| t.name.eq_ignore_ascii_case(&name))
-                {
-                    Err(format!(
-                        "Table \"{name}\" already exists. Switch destination to \"Append to existing table\" or choose another name."
-                    ))
-                } else {
-                    Ok(mappings)
-                };
-                (name, res)
-            };
-
-            let mappings = match mappings_res {
-                Ok(m) => m,
-                Err(err) => {
-                    error_label.set_text(&err);
-                    error_label.set_visible(true);
-                    import_btn.set_sensitive(false);
-                    *current_eval.borrow_mut() = None;
-                    return;
-                }
-            };
-
-            // Build preview grid: row 0 = mapped column header + type, rows 1.. = sample data
-            let grid = Grid::new();
-            grid.set_column_spacing(14);
-            grid.set_row_spacing(4);
-
-            for (col_idx, map) in mappings.iter().enumerate() {
-                let type_tag = if map.sql_type.is_empty() {
-                    "ANY"
-                } else {
-                    map.sql_type.as_str()
-                };
-                let col_label = Label::new(Some(&format!("{} ({type_tag})", map.target_name)));
-                col_label.set_xalign(0.0);
-                col_label.add_css_class("heading");
-                grid.attach(&col_label, col_idx as i32, 0, 1, 1);
-            }
-
-            for (r_idx, row) in parsed.rows.iter().take(PREVIEW_ROW_LIMIT).enumerate() {
-                for (col_idx, map) in mappings.iter().enumerate() {
-                    let raw = row.get(map.csv_index).map(String::as_str).unwrap_or("");
-                    let cell_label = if empty_as_null && raw.is_empty() {
-                        let lbl = Label::new(Some("NULL"));
-                        lbl.add_css_class("dim-label");
-                        lbl
-                    } else {
-                        Label::new(Some(&truncate_preview(raw)))
-                    };
-                    cell_label.set_xalign(0.0);
-                    grid.attach(&cell_label, col_idx as i32, (r_idx + 1) as i32, 1, 1);
-                }
-            }
-
-            preview_container.append(&grid);
-
-            if parsed.rows.len() > PREVIEW_ROW_LIMIT {
-                let more = Label::new(Some(&format!(
-                    "Showing first {PREVIEW_ROW_LIMIT} of {} rows.",
-                    parsed.rows.len()
-                )));
-                more.set_xalign(0.0);
-                more.add_css_class("dim-label");
-                more.add_css_class("caption");
-                preview_container.append(&more);
-            }
-
-            error_label.set_visible(false);
-            import_btn.set_sensitive(true);
-            *current_eval.borrow_mut() = Some(EvaluatedImport {
-                parsed,
-                mappings,
-                create_table: !append_mode,
-                table_name,
-                empty_as_null,
-            });
-        })
-    };
-
+    let refresh_preview = build_refresh_preview(PreviewControls {
+        file_name,
+        raw_csv,
+        existing_tables,
+        summary_label,
+        mode_dropdown: mode_dropdown.clone(),
+        new_table_entry: new_table_entry.clone(),
+        existing_dropdown: existing_dropdown.clone(),
+        delimiter_dropdown: delimiter_dropdown.clone(),
+        header_check: header_check.clone(),
+        empty_null_check: empty_null_check.clone(),
+        preview_container,
+        error_label: error_label.clone(),
+        import_btn: import_btn.clone(),
+        current_eval: current_eval.clone(),
+    });
     refresh_preview();
 
     {

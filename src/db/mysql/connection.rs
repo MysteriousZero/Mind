@@ -1,3 +1,4 @@
+use super::backup::MySqlBackupParams;
 use super::tls::{
     MySqlSslMode, MySqlTlsConfig, format_mysql_connect_error, is_tls_unsupported_error,
 };
@@ -22,6 +23,7 @@ pub struct MySqlDatabase {
     pub(super) in_transaction: AtomicBool,
     pub(super) connection_id: u32,
     pub(super) cancel_opts: OptsBuilder,
+    pub(super) backup_params: MySqlBackupParams,
 }
 
 impl MySqlDatabase {
@@ -72,11 +74,20 @@ impl MySqlDatabase {
         };
 
         let connection_id = conn.connection_id();
+        let backup_params = MySqlBackupParams {
+            host: host.to_string(),
+            port,
+            database: database.map(str::to_string),
+            user: user.to_string(),
+            password: config.param("password").unwrap_or("").to_string(),
+            tls,
+        };
         Ok(Self {
             conn: Mutex::new(conn),
             in_transaction: AtomicBool::new(false),
             connection_id,
             cancel_opts: effective_opts,
+            backup_params,
         })
     }
 
@@ -282,15 +293,5 @@ pub(super) fn map_mysql_error(sql: &str, err: mysql::Error) -> DbError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::parse_mysql_port;
-
-    #[test]
-    fn validates_mysql_port_range() {
-        assert_eq!(parse_mysql_port("").unwrap(), 3306);
-        assert_eq!(parse_mysql_port("3307").unwrap(), 3307);
-        assert!(parse_mysql_port("0").is_err());
-        assert!(parse_mysql_port("65536").is_err());
-        assert!(parse_mysql_port("abc").is_err());
-    }
-}
+#[path = "connection_tests.rs"]
+mod tests;

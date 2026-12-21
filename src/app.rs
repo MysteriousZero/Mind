@@ -2,6 +2,7 @@ pub mod actions;
 pub mod menu;
 pub mod preferences;
 pub mod shortcuts;
+mod shortcuts_accel;
 pub mod state;
 
 use gtk::Application;

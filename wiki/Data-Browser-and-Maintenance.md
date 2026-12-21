@@ -33,9 +33,15 @@ Open the **Database** menu for engine maintenance and inspection tools:
   - `ANALYZE`, `VACUUM`, `REINDEX`, and database size inspection
 - **PostgreSQL:**
   - `ANALYZE`, `VACUUM`, `VACUUM (ANALYZE)`, `REINDEX`, and `REFRESH MATERIALIZED VIEW`
+  - External **Backup & Restore** via `pg_dump` (`--format=custom`) and `pg_restore` (`--clean --if-exists`) using temporary `0600` `PGPASSFILE` credentials and `PGSSLMODE`/`PGSSLROOTCERT`.
   - Read-only **Administration** views: Database Size, Table & Index Sizes, Active Connections &
     Queries, Idle-in-Transaction Sessions, Locks & Blocking Queries, Table Scan Statistics, Index
     Usage Statistics, and Unused Indexes.
+- **MySQL:**
+  - `ANALYZE TABLE`, `OPTIMIZE TABLE`, `CHECK TABLE`, and `REPAIR TABLE`
+  - External **Backup & Restore** via `mysqldump` and `mysql` using temporary `0600` `--defaults-extra-file` credentials and TLS options.
+  - Read-only **Administration** views: Database Size, Table & Index Sizes, Active Processes,
+    Locks, Table Scan Statistics, Index Usage, and Unused Indexes.
 - **MongoDB:**
   - **MongoDB Collections & Indexes…** dialog for creating, renaming, and dropping collections and
     creating/dropping indexes (with confirmation for destructive actions).

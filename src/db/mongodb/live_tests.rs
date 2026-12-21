@@ -1,64 +1,16 @@
-use crate::db::backend::{
-    ConnectionConfig, CsvImportRequest, InspectionReportKind, MaintenanceOperation,
-};
+#[path = "live_tests_helpers.rs"]
+mod helpers;
+#[path = "live_tests_rs.rs"]
+mod replica_set;
+#[cfg(test)]
+#[path = "live_tests_unit.rs"]
+mod unit_tests;
+
+use crate::db::backend::{CsvImportRequest, InspectionReportKind, MaintenanceOperation};
 use crate::db::query::{CellValue, RowLocator, TableQuery};
 use crate::db::registry::DriverRegistry;
-use testcontainers_modules::mongo::Mongo;
-use testcontainers_modules::testcontainers::runners::SyncRunner;
-use testcontainers_modules::testcontainers::{Container, ImageExt};
-
-enum MongoTestTarget {
-    External(ConnectionConfig),
-    Container {
-        _container: Box<Container<Mongo>>,
-        config: ConnectionConfig,
-    },
-}
-
-impl MongoTestTarget {
-    fn config(&self) -> &ConnectionConfig {
-        match self {
-            Self::External(cfg) => cfg,
-            Self::Container { config, .. } => config,
-        }
-    }
-}
-
-fn start_mongo_test_target() -> Option<MongoTestTarget> {
-    if let Ok(uri) = std::env::var("MIND_TEST_MONGODB_URL") {
-        let trimmed = uri.trim();
-        if !trimmed.is_empty() {
-            return Some(MongoTestTarget::External(
-                ConnectionConfig::new("mongodb").with_param("uri", trimmed),
-            ));
-        }
-    }
-
-    let use_containers = std::env::var("MIND_TEST_CONTAINERS")
-        .ok()
-        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-    if !use_containers {
-        return None;
-    }
-
-    let container = Mongo::default()
-        .with_tag("7")
-        .start()
-        .expect("start MongoDB 7 testcontainer (ensure Docker or Podman socket is running)");
-    let host = container
-        .get_host()
-        .expect("get MongoDB container host")
-        .to_string();
-    let port = container
-        .get_host_port_ipv4(27017)
-        .expect("get MongoDB container mapped port");
-    let uri = format!("mongodb://{host}:{port}/mind_test?tls=false&directConnection=true");
-    let config = ConnectionConfig::new("mongodb").with_param("uri", uri);
-    Some(MongoTestTarget::Container {
-        _container: Box::new(container),
-        config,
-    })
-}
+use helpers::{MongoCleanupGuard, start_mongo_test_target, unique_test_suffix};
+use replica_set::verify_mongo_backup_restore;
 
 #[test]
 fn live_mongodb_end_to_end_suite() {
@@ -68,7 +20,7 @@ fn live_mongodb_end_to_end_suite() {
     let cfg = target.config();
 
     let registry = DriverRegistry::with_builtin_drivers();
-    let backend = registry.connect(cfg).expect("connect live mongodb");
+    let mut backend = registry.connect(cfg).expect("connect live mongodb");
     assert_eq!(backend.driver_id(), "mongodb");
 
     // Non-empty SQL bind params must be explicitly rejected.
@@ -85,15 +37,19 @@ fn live_mongodb_end_to_end_suite() {
             .is_err()
     );
 
-    // Collection setup & CRUD.
-    let _ = backend.execute_with_params("db.mind_test_items.drop()", &[]);
+    // Collection setup & CRUD (unique collection name + RAII Drop cleanup).
+    let coll = format!("mind_it_{}_items", unique_test_suffix());
+    let _cleanup_guard = MongoCleanupGuard {
+        config: cfg.clone(),
+        collections: vec![coll.clone()],
+    };
     backend
-        .execute_with_params("db.createCollection(\"mind_test_items\")", &[])
+        .execute_with_params(&format!("db.createCollection(\"{coll}\")"), &[])
         .expect("create collection");
 
     backend
         .insert_table_row(
-            "mind_test_items",
+            &coll,
             &[
                 ("name".into(), CellValue::Text("alpha".into())),
                 ("qty".into(), CellValue::Integer(5)),
@@ -103,7 +59,7 @@ fn live_mongodb_end_to_end_suite() {
 
     let page = backend
         .fetch_table_rows(&TableQuery {
-            table_name: "mind_test_items".into(),
+            table_name: coll.clone(),
             limit: 20,
             offset: 0,
             sort_column: Some("qty".into()),
@@ -118,23 +74,19 @@ fn live_mongodb_end_to_end_suite() {
     // _id must be immutable.
     assert!(
         backend
-            .update_table_cell(
-                "mind_test_items",
-                &loc,
-                "_id",
-                &CellValue::Text("new_id".into())
-            )
+            .update_table_cell(&coll, &loc, "_id", &CellValue::Text("new_id".into()))
             .is_err()
     );
 
     let (updated, _) = backend
-        .update_table_cell("mind_test_items", &loc, "qty", &CellValue::Integer(9))
+        .update_table_cell(&coll, &loc, "qty", &CellValue::Integer(9))
         .expect("update doc field");
     assert!(!updated.is_empty());
 
     // Error handling: invalid MQL syntax & duplicate collection creation.
     assert!(backend.execute_with_params("db.users.find({", &[]).is_err());
-    if let Err(err) = backend.execute_with_params("db.createCollection(\"mind_test_items\")", &[]) {
+    if let Err(err) = backend.execute_with_params(&format!("db.createCollection(\"{coll}\")"), &[])
+    {
         assert!(
             err.to_string().contains("NamespaceExists"),
             "unexpected error recreating collection with identical options: {err}"
@@ -143,7 +95,7 @@ fn live_mongodb_end_to_end_suite() {
     assert!(
         backend
             .execute_with_params(
-                r#"db.createCollection("mind_test_items", {"capped": true, "size": 4096})"#,
+                &format!(r#"db.createCollection("{coll}", {{"capped": true, "size": 4096}})"#),
                 &[]
             )
             .is_err()
@@ -153,7 +105,7 @@ fn live_mongodb_end_to_end_suite() {
     let hex_str_id = "507f1f77bcf86cd799439011";
     backend
         .insert_table_row(
-            "mind_test_items",
+            &coll,
             &[
                 ("_id".into(), CellValue::Text(hex_str_id.into())),
                 ("name".into(), CellValue::Text("hex-str".into())),
@@ -163,7 +115,7 @@ fn live_mongodb_end_to_end_suite() {
         .expect("insert 24-hex string _id doc");
     backend
         .insert_table_row(
-            "mind_test_items",
+            &coll,
             &[
                 (
                     "_id".into(),
@@ -176,30 +128,27 @@ fn live_mongodb_end_to_end_suite() {
         .expect("insert ObjectId _id doc with same 24-hex spelling");
     assert!(
         backend
-            .update_table_cell(
-                "mind_test_items",
-                &loc,
-                "a.b",
-                &CellValue::Text("bad".into())
-            )
+            .update_table_cell(&coll, &loc, "a.b", &CellValue::Text("bad".into()))
             .is_err()
     );
 
     // Pagination & Aggregation.
     backend
         .execute_with_params(
-            r#"db.mind_test_items.insertMany([
-                {"name": "gamma", "qty": 20},
-                {"name": "delta", "qty": 30},
-                {"name": "epsilon", "qty": 40}
-            ])"#,
+            &format!(
+                r#"db.{coll}.insertMany([
+                    {{"name": "gamma", "qty": 20}},
+                    {{"name": "delta", "qty": 30}},
+                    {{"name": "epsilon", "qty": 40}}
+                ])"#
+            ),
             &[],
         )
         .expect("insertMany for pagination");
 
     let page1 = backend
         .fetch_table_rows(&TableQuery {
-            table_name: "mind_test_items".into(),
+            table_name: coll.clone(),
             limit: 2,
             offset: 0,
             sort_column: Some("qty".into()),
@@ -210,7 +159,7 @@ fn live_mongodb_end_to_end_suite() {
         .expect("fetch page 1");
     let page2 = backend
         .fetch_table_rows(&TableQuery {
-            table_name: "mind_test_items".into(),
+            table_name: coll.clone(),
             limit: 2,
             offset: 2,
             sort_column: Some("qty".into()),
@@ -225,24 +174,26 @@ fn live_mongodb_end_to_end_suite() {
 
     let agg = backend
         .execute_with_params(
-            r#"db.mind_test_items.aggregate([
-                {"$match": {"qty": {"$gte": 10}}},
-                {"$group": {"_id": null, "total": {"$sum": "$qty"}}}
-            ])"#,
+            &format!(
+                r#"db.{coll}.aggregate([
+                    {{"$match": {{"qty": {{"$gte": 10}}}}}},
+                    {{"$group": {{"_id": null, "total": {{"$sum": "$qty"}}}}}}
+                ])"#
+            ),
             &[],
         )
         .expect("aggregate");
     assert_eq!(agg.rows.len(), 1);
 
     let distinct = backend
-        .execute_with_params(r#"db.mind_test_items.distinct("name", {})"#, &[])
+        .execute_with_params(&format!(r#"db.{coll}.distinct("name", {{}})"#), &[])
         .expect("distinct");
     assert_eq!(distinct.rows.len(), 6);
 
     // Delete 24-hex string _id row using its preserved locator without touching the ObjectId doc.
     let hex_page = backend
         .fetch_table_rows(&TableQuery {
-            table_name: "mind_test_items".into(),
+            table_name: coll.clone(),
             limit: 5,
             offset: 0,
             sort_column: None,
@@ -255,12 +206,12 @@ fn live_mongodb_end_to_end_suite() {
     assert_eq!(hex_page.row_locators.len(), 1);
     let hex_loc = hex_page.row_locators[0].clone().expect("hex_loc");
     backend
-        .delete_table_row("mind_test_items", &hex_loc)
+        .delete_table_row(&coll, &hex_loc)
         .expect("delete 24-hex string _id doc");
 
     let oid_page = backend
         .fetch_table_rows(&TableQuery {
-            table_name: "mind_test_items".into(),
+            table_name: coll.clone(),
             limit: 5,
             offset: 0,
             sort_column: None,
@@ -273,20 +224,20 @@ fn live_mongodb_end_to_end_suite() {
     assert_eq!(oid_page.row_locators.len(), 1);
     let oid_loc = oid_page.row_locators[0].clone().expect("oid_loc");
     backend
-        .delete_table_row("mind_test_items", &oid_loc)
+        .delete_table_row(&coll, &oid_loc)
         .expect("delete ObjectId doc");
 
     // Schema inference & indexes.
     backend
-        .execute_with_params(r#"db.mind_test_items.createIndex({"name": 1})"#, &[])
+        .execute_with_params(&format!(r#"db.{coll}.createIndex({{"name": 1}})"#), &[])
         .expect("create index");
     let snapshot = backend.load_schema_snapshot().expect("schema");
-    assert!(snapshot.tables.iter().any(|t| t.name == "mind_test_items"));
+    assert!(snapshot.tables.iter().any(|t| t.name == coll));
 
     // CSV import & stats.
     let csv = backend
         .import_csv(&CsvImportRequest {
-            table_name: "mind_test_items".into(),
+            table_name: coll.clone(),
             create_table: false,
             columns: vec![
                 ("name".into(), "TEXT".into()),
@@ -303,9 +254,21 @@ fn live_mongodb_end_to_end_suite() {
     assert!(!stats.result.rows.is_empty());
 
     if let RowLocator::PrimaryKey(_) = loc {
-        backend
-            .delete_table_row("mind_test_items", &loc)
-            .expect("delete doc");
+        backend.delete_table_row(&coll, &loc).expect("delete doc");
     }
-    let _ = backend.execute_with_params("db.mind_test_items.drop()", &[]);
+
+    // Backup & restore round-trip (mandatory when MIND_TEST_REQUIRE_BACKUP_TOOLS=1).
+    verify_mongo_backup_restore(&mut *backend, &coll);
+
+    // On standalone servers, begin_transaction() must fail cleanly without leaving in_transaction() true.
+    if let Err(err) = backend.begin_transaction() {
+        assert!(!backend.in_transaction());
+        let msg = err.to_string();
+        assert!(
+            msg.contains("replica set") || msg.contains("transaction"),
+            "unexpected transaction error on standalone: {msg}"
+        );
+    } else {
+        let _ = backend.rollback_transaction();
+    }
 }

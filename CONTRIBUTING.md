@@ -28,13 +28,19 @@ cargo run
 
 No external services are required for SQLite workflows or the unit test suite. For manual
 PostgreSQL, MySQL, or MongoDB verification, run a local instance (with TLS if testing SSL modes).
-To run the live MongoDB integration suite via Testcontainers (Docker or Podman socket):
+To run the live PostgreSQL, MySQL, and MongoDB integration suites via Testcontainers (Docker or Podman socket):
 
 ```sh
-MIND_TEST_CONTAINERS=1 cargo test live_mongodb_end_to_end_suite -- --nocapture
+MIND_TEST_CONTAINERS=1 cargo test live_ -- --nocapture
 ```
 
-Or target an existing MongoDB instance directly with `MIND_TEST_MONGODB_URL`.
+Or target existing **disposable** test databases directly with `MIND_TEST_ALLOW_EXTERNAL_DB=1`
+alongside `MIND_TEST_POSTGRES_URL`, `MIND_TEST_MYSQL_URL`, `MIND_TEST_MONGODB_URL`, and
+`MIND_TEST_MONGODB_RS_URL`. For PostgreSQL and MySQL, external testing is rejected unless
+`MIND_TEST_ALLOW_EXTERNAL_DB=1` is set and the target database name contains `test` or `mind_it`
+(system/default databases `postgres`, `template0`, `template1`, `mysql`, `sys`, `test`, etc. are
+always rejected). Set `MIND_TEST_REQUIRE_BACKUP_TOOLS=1` to fail instead of skipping backup/restore
+suites when `pg_dump`/`pg_restore` or `mysqldump`/`mysql` are absent.
 
 ## Validate a change
 

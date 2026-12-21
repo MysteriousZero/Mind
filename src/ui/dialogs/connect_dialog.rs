@@ -1,80 +1,16 @@
+use super::connect_dialog_actions::{ConnectActionCtx, attach_connect_actions};
+use super::connect_dialog_tabs::{COMING_SOON_DBMS, build_active_tab, build_muted_tab};
 use crate::db::registry::DriverRegistry;
-use crate::ui::components::icon;
 use crate::ui::dialogs::database_dialog::pick_sqlite_file;
 use crate::ui::dialogs::mongo_dialog::MongoForm;
 use crate::ui::dialogs::mysql_dialog::MysqlForm;
-use crate::ui::dialogs::postgres_dialog::{PostgresDialogResult, PostgresForm, spawn_connect_task};
+use crate::ui::dialogs::postgres_dialog::{PostgresDialogResult, PostgresForm};
 use gtk::prelude::*;
-use gtk::{
-    Align, ApplicationWindow, Box as GtkBox, Button, Label, Orientation, ToggleButton, Window,
-};
+use gtk::{ApplicationWindow, Box as GtkBox, Button, Label, Orientation, Window};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-
-struct ComingSoonDbms {
-    icon_name: &'static str,
-    label: &'static str,
-    tooltip_name: &'static str,
-}
-
-const COMING_SOON_DBMS: &[ComingSoonDbms] = &[
-    ComingSoonDbms {
-        icon_name: "redis",
-        label: "Redis",
-        tooltip_name: "Redis",
-    },
-    ComingSoonDbms {
-        icon_name: "mariadb",
-        label: "MariaDB",
-        tooltip_name: "MariaDB",
-    },
-    ComingSoonDbms {
-        icon_name: "sqlserver",
-        label: "SQL Server",
-        tooltip_name: "SQL Server",
-    },
-];
-
-fn build_tab_content(icon_name: &str, label_text: &str) -> GtkBox {
-    let content = GtkBox::new(Orientation::Vertical, 5);
-    content.set_halign(Align::Center);
-    content.set_valign(Align::Center);
-
-    let img = icon::dbms_image(icon_name, 26);
-    img.set_halign(Align::Center);
-
-    let label = Label::new(Some(label_text));
-    label.add_css_class("caption");
-    label.set_halign(Align::Center);
-
-    content.append(&img);
-    content.append(&label);
-    content
-}
-
-fn build_active_tab(icon_name: &str, label_text: &str) -> ToggleButton {
-    let tab = ToggleButton::new();
-    tab.add_css_class("dbms-tab");
-    tab.set_hexpand(true);
-    tab.set_child(Some(&build_tab_content(icon_name, label_text)));
-    tab
-}
-
-fn coming_soon_tooltip(name: &str) -> String {
-    format!("{name} coming soon")
-}
-
-fn build_muted_tab(spec: &ComingSoonDbms) -> Button {
-    let tab = Button::new();
-    tab.add_css_class("dbms-tab-muted");
-    tab.set_hexpand(true);
-    tab.set_focusable(false);
-    tab.set_tooltip_text(Some(&coming_soon_tooltip(spec.tooltip_name)));
-    tab.set_child(Some(&build_tab_content(spec.icon_name, spec.label)));
-    tab
-}
 
 pub fn show_connect_dialog(
     parent: &ApplicationWindow,
@@ -296,234 +232,29 @@ pub fn show_connect_dialog(
     attach_picker(&browse_btn, false);
     attach_picker(&create_btn, true);
 
-    let set_busy = {
-        let sqlite_tab = sqlite_tab.clone();
-        let pg_tab = pg_tab.clone();
-        let mysql_tab = mysql_tab.clone();
-        let mongo_tab = mongo_tab.clone();
-        let browse_btn = browse_btn.clone();
-        let create_btn = create_btn.clone();
-        let pg_form = pg_form.clone();
-        let mysql_form = mysql_form.clone();
-        let mongo_form = mongo_form.clone();
-        let test_btn = test_btn.clone();
-        let cancel_btn = cancel_btn.clone();
-        let connect_btn = connect_btn.clone();
-
-        Rc::new(move |busy: bool, connect_label: &str, test_label: &str| {
-            let sensitive = !busy;
-            sqlite_tab.set_sensitive(sensitive);
-            pg_tab.set_sensitive(sensitive);
-            mysql_tab.set_sensitive(sensitive);
-            mongo_tab.set_sensitive(sensitive);
-            browse_btn.set_sensitive(sensitive);
-            create_btn.set_sensitive(sensitive);
-            pg_form.set_sensitive(sensitive);
-            mysql_form.set_sensitive(sensitive);
-            mongo_form.set_sensitive(sensitive);
-            test_btn.set_sensitive(sensitive);
-            cancel_btn.set_sensitive(sensitive);
-            connect_btn.set_sensitive(sensitive);
-            connect_btn.set_label(connect_label);
-            test_btn.set_label(test_label);
-        })
-    };
-
-    // PostgreSQL Test Connection.
-    {
-        let dialog_test = dialog.clone();
-        let pg_form = pg_form.clone();
-        let mysql_form = mysql_form.clone();
-        let mysql_tab = mysql_tab.clone();
-        let mongo_form = mongo_form.clone();
-        let mongo_tab = mongo_tab.clone();
-        let set_busy = set_busy.clone();
-        let show_feedback = show_feedback.clone();
-        let feedback_label = feedback_label.clone();
-        let registry = registry.clone();
-
-        test_btn.connect_clicked(move |_| {
-            let inputs = if mysql_tab.is_active() {
-                mysql_form.read_inputs()
-            } else if mongo_tab.is_active() {
-                mongo_form.read_inputs()
-            } else {
-                pg_form.read_inputs()
-            };
-            let (_, config) = match inputs {
-                Ok(parsed) => parsed,
-                Err(err) => {
-                    show_feedback(&err, true);
-                    return;
-                }
-            };
-
-            feedback_label.set_visible(false);
-            set_busy(true, "Connect", "Testing…");
-
-            let set_busy_done = set_busy.clone();
-            let show_feedback_done = show_feedback.clone();
-            spawn_connect_task(&dialog_test, registry.clone(), config, move |outcome| {
-                set_busy_done(false, "Connect", "Test Connection");
-                match outcome {
-                    Ok(_) => show_feedback_done("Connection succeeded!", false),
-                    Err(error) => show_feedback_done(&error.to_string(), true),
-                }
-            });
-        });
-    }
-
-    let on_sqlite_cb = Rc::new(RefCell::new(Some(on_sqlite)));
-    let on_pg_cb = Rc::new(RefCell::new(Some(on_postgres)));
-    let on_mysql_cb = Rc::new(RefCell::new(Some(on_mysql)));
-    let on_mongo_cb = Rc::new(RefCell::new(Some(on_mongo)));
-
-    let attempt_connect = {
-        let dialog = dialog.clone();
-        let sqlite_tab = sqlite_tab.clone();
-        let mysql_tab = mysql_tab.clone();
-        let mongo_tab = mongo_tab.clone();
-        let selected_sqlite = selected_sqlite.clone();
-        let pg_form = pg_form.clone();
-        let mysql_form = mysql_form.clone();
-        let mongo_form = mongo_form.clone();
-        let set_busy = set_busy.clone();
-        let show_feedback = show_feedback.clone();
-        let feedback_label = feedback_label.clone();
-        let registry = registry.clone();
-        let on_sqlite_cb = on_sqlite_cb.clone();
-        let on_pg_cb = on_pg_cb.clone();
-        let on_mysql_cb = on_mysql_cb.clone();
-        let on_mongo_cb = on_mongo_cb.clone();
-
-        Rc::new(move || {
-            if sqlite_tab.is_active() {
-                let Some((path, create_new)) = selected_sqlite.borrow().clone() else {
-                    show_feedback("Select a SQLite file or click Create new… first.", true);
-                    return;
-                };
-                if create_new && path.exists() {
-                    show_feedback("That file already exists. Choose another filename.", true);
-                    return;
-                }
-                if !create_new && !path.is_file() {
-                    show_feedback("Database file does not exist on disk.", true);
-                    return;
-                }
-                dialog.close();
-                if let Some(cb) = on_sqlite_cb.borrow_mut().take() {
-                    cb(path, create_new);
-                }
-                return;
-            }
-
-            let is_mysql = mysql_tab.is_active();
-            let is_mongo = mongo_tab.is_active();
-            let form_inputs = if is_mysql {
-                mysql_form.read_inputs()
-            } else if is_mongo {
-                mongo_form.read_inputs()
-            } else {
-                pg_form.read_inputs()
-            };
-            let (custom_name, config) = match form_inputs {
-                Ok(parsed) => parsed,
-                Err(err) => {
-                    show_feedback(&err, true);
-                    return;
-                }
-            };
-
-            feedback_label.set_visible(false);
-            set_busy(true, "Connecting…", "Test Connection");
-
-            let dialog_done = dialog.clone();
-            let pg_form_done = pg_form.clone();
-            let mysql_form_done = mysql_form.clone();
-            let mongo_form_done = mongo_form.clone();
-            let set_busy_done = set_busy.clone();
-            let show_feedback_done = show_feedback.clone();
-            let on_pg_done = on_pg_cb.clone();
-            let on_mysql_done = on_mysql_cb.clone();
-            let on_mongo_done = on_mongo_cb.clone();
-            let cfg_done = config.clone();
-            let save_conn = if is_mysql {
-                mysql_form.save_connection_checked()
-            } else if is_mongo {
-                mongo_form.save_connection_checked()
-            } else {
-                pg_form.save_connection_checked()
-            };
-
-            spawn_connect_task(&dialog, registry.clone(), config, move |res| match res {
-                Ok(backend) => {
-                    if save_conn {
-                        if cfg_done.driver == "mysql" {
-                            let _ = mysql_form_done.sync_keyring(
-                                custom_name.as_deref(),
-                                &cfg_done,
-                                true,
-                            );
-                        } else if cfg_done.driver == "mongodb" {
-                            if let Err(err) = mongo_form_done.sync_keyring(
-                                custom_name.as_deref(),
-                                &cfg_done,
-                                true,
-                            ) {
-                                set_busy_done(false, "Connect", "Test Connection");
-                                show_feedback_done(
-                                    &format!("Connected, but failed to update OS keyring: {err}"),
-                                    true,
-                                );
-                                return;
-                            }
-                        } else {
-                            let _ =
-                                pg_form_done.sync_keyring(custom_name.as_deref(), &cfg_done, true);
-                        }
-                    }
-                    dialog_done.close();
-                    let result = PostgresDialogResult {
-                        custom_name,
-                        config: cfg_done.clone(),
-                        backend,
-                    };
-                    if cfg_done.driver == "mysql" {
-                        if let Some(cb) = on_mysql_done.borrow_mut().take() {
-                            cb(result, save_conn)
-                        }
-                    } else if cfg_done.driver == "mongodb" {
-                        if let Some(cb) = on_mongo_done.borrow_mut().take() {
-                            cb(result, save_conn)
-                        }
-                    } else if let Some(cb) = on_pg_done.borrow_mut().take() {
-                        cb(result, save_conn)
-                    }
-                }
-                Err(error) => {
-                    set_busy_done(false, "Connect", "Test Connection");
-                    show_feedback_done(&error.to_string(), true);
-                }
-            });
-        })
-    };
-
-    pg_form.connect_activate({
-        let submit = attempt_connect.clone();
-        move || submit()
+    attach_connect_actions(ConnectActionCtx {
+        dialog: dialog.clone(),
+        sqlite_tab,
+        pg_tab,
+        mysql_tab,
+        mongo_tab,
+        browse_btn: browse_btn.clone(),
+        create_btn,
+        pg_form,
+        mysql_form,
+        mongo_form,
+        selected_sqlite,
+        show_feedback,
+        feedback_label,
+        test_btn,
+        cancel_btn: cancel_btn.clone(),
+        connect_btn,
+        registry,
+        on_sqlite: Rc::new(RefCell::new(Some(Box::new(on_sqlite)))),
+        on_postgres: Rc::new(RefCell::new(Some(Box::new(on_postgres)))),
+        on_mysql: Rc::new(RefCell::new(Some(Box::new(on_mysql)))),
+        on_mongo: Rc::new(RefCell::new(Some(Box::new(on_mongo)))),
     });
-    mysql_form.connect_activate({
-        let submit = attempt_connect.clone();
-        move || submit()
-    });
-    mongo_form.connect_activate({
-        let submit = attempt_connect.clone();
-        move || submit()
-    });
-    {
-        let submit = attempt_connect.clone();
-        connect_btn.connect_clicked(move |_| submit());
-    }
     {
         let dialog_cancel = dialog.clone();
         cancel_btn.connect_clicked(move |_| dialog_cancel.close());
@@ -544,25 +275,4 @@ pub fn show_connect_dialog(
 
     dialog.present();
     browse_btn.grab_focus();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{COMING_SOON_DBMS, coming_soon_tooltip};
-
-    #[test]
-    fn formats_coming_soon_tooltips_for_muted_dbms_tabs() {
-        let tooltips: Vec<String> = COMING_SOON_DBMS
-            .iter()
-            .map(|spec| coming_soon_tooltip(spec.tooltip_name))
-            .collect();
-        assert_eq!(
-            tooltips,
-            vec![
-                "Redis coming soon",
-                "MariaDB coming soon",
-                "SQL Server coming soon",
-            ]
-        );
-    }
 }

@@ -4,6 +4,7 @@ use sourceview5::Buffer;
 
 use crate::db::error::DbError;
 use crate::db::query::{ExplainPlanRow, QueryResult};
+use crate::services::mql::{mql_statement_at_offset, split_mql_statement_spans};
 use crate::services::query_service::BatchQueryOutcome;
 pub use crate::services::query_service::format_duration_ms;
 use crate::services::sql::diagnostics::{build_sqlite_diagnostic, clamp_to_char_boundary};
@@ -29,9 +30,9 @@ fn byte_offset_at_char(text: &str, char_offset: i32) -> usize {
         .unwrap_or(text.len())
 }
 
-pub fn statement_at_cursor_with_offset(
+pub fn statement_at_cursor_with_offset_for_driver(
     buffer: &Buffer,
-    dialect: SqlDialect,
+    driver_id: &str,
 ) -> Option<StatementInput> {
     let full_sql = buffer
         .text(&buffer.start_iter(), &buffer.end_iter(), false)
@@ -59,13 +60,34 @@ pub fn statement_at_cursor_with_offset(
     let cursor = buffer.iter_at_mark(&buffer.get_insert());
     let cursor_byte = byte_offset_at_char(&full_sql, cursor.offset());
 
+    if driver_id == "mongodb" {
+        return mql_statement_at_offset(&full_sql, cursor_byte).map(|(s, e)| StatementInput {
+            sql: full_sql[s..e].to_string(),
+            start_byte: s,
+        });
+    }
+
+    let dialect = SqlDialect::from_driver_id(driver_id);
     statement_span_at_offset(dialect, &full_sql, cursor_byte).map(|span| StatementInput {
         sql: full_sql[span.trimmed_start..span.end_no_semi].to_string(),
         start_byte: span.trimmed_start,
     })
 }
 
-pub fn batch_statements_with_offsets(full_sql: &str, dialect: SqlDialect) -> Vec<StatementInput> {
+pub fn batch_statements_with_offsets_for_driver(
+    full_sql: &str,
+    driver_id: &str,
+) -> Vec<StatementInput> {
+    if driver_id == "mongodb" {
+        return split_mql_statement_spans(full_sql)
+            .into_iter()
+            .map(|(s, e)| StatementInput {
+                sql: full_sql[s..e].to_string(),
+                start_byte: s,
+            })
+            .collect();
+    }
+    let dialect = SqlDialect::from_driver_id(driver_id);
     split_statement_spans(dialect, full_sql)
         .into_iter()
         .map(|span| StatementInput {
@@ -208,7 +230,7 @@ pub fn display_explain_plan(
 
 #[cfg(test)]
 mod tests {
-    use super::{SqlDialect, batch_statements_with_offsets, format_duration_ms};
+    use super::{batch_statements_with_offsets_for_driver, format_duration_ms};
 
     #[test]
     fn formats_execution_durations_cleanly() {
@@ -220,7 +242,7 @@ mod tests {
     #[test]
     fn collects_batch_statements_with_exact_start_bytes() {
         let sql = "  SELECT 1;\n  DELETE FROM t;";
-        let stmts = batch_statements_with_offsets(sql, SqlDialect::Sqlite);
+        let stmts = batch_statements_with_offsets_for_driver(sql, "sqlite");
         assert_eq!(stmts.len(), 2);
         assert_eq!(stmts[0].sql, "SELECT 1");
         assert_eq!(stmts[0].start_byte, 2);
@@ -231,7 +253,7 @@ mod tests {
     #[test]
     fn collects_postgres_dollar_quoted_batch_statements() {
         let sql = "DO $$ BEGIN PERFORM 1; END; $$; SELECT 1;";
-        let stmts = batch_statements_with_offsets(sql, SqlDialect::PostgreSql);
+        let stmts = batch_statements_with_offsets_for_driver(sql, "postgres");
         assert_eq!(stmts.len(), 2);
         assert_eq!(stmts[0].sql, "DO $$ BEGIN PERFORM 1; END; $$");
         assert_eq!(stmts[0].start_byte, 0);

@@ -1,144 +1,27 @@
+mod ops;
+mod types;
 mod worker;
+mod worker_protocol;
 
-use self::worker::{WorkerResponse, WorkerTask, spawn_worker};
-use crate::db::backend::{
-    BackendCapabilities, BackupReport, CancelToken, CsvImportReport, CsvImportRequest,
-    DatabaseBackend, ForeignKeyCheckReport, InspectionOutcome, InspectionReportKind,
-    IntegrityCheckMode, IntegrityCheckReport, MaintenanceOperation, MaintenanceReport,
-    RestoreReport,
+pub use types::{
+    BatchQueryOutcome, ExplainOutcome, SingleQueryOutcome, StatementExecutionSummary,
+    TransactionAction, TransactionOutcome, UpdatedCellOutcome, format_duration_ms,
 };
-use crate::db::error::{DbError, DbResult};
-use crate::db::query::{
-    CellValue, ExplainPlanRow, QueryResult, RowLocator, SqlStatementIssue, TablePage, TableQuery,
+
+use self::types::{
+    BatchCallbackError, cancel_callback, clear_session_callbacks, deliver_response, next_id,
+    register_callback, set_tx_listener,
 };
+use self::worker::spawn_worker;
+use self::worker_protocol::{WorkerResponse, WorkerTask};
+use crate::db::backend::{BackendCapabilities, CancelToken, DatabaseBackend};
+use crate::db::error::DbResult;
+use crate::db::query::CellValue;
 use crate::db::schema::SchemaSnapshot;
-use gtk::glib;
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
-
-pub struct SingleQueryOutcome {
-    pub result: QueryResult,
-    pub schema: DbResult<SchemaSnapshot>,
-    pub duration_ms: u64,
-}
-
-#[derive(Debug, Clone)]
-pub struct ExplainOutcome {
-    pub rows: Vec<ExplainPlanRow>,
-    pub duration_ms: u64,
-}
-
-pub fn format_duration_ms(ms: u64) -> String {
-    if ms == 0 {
-        "< 1 ms".to_string()
-    } else if ms < 1000 {
-        format!("{ms} ms")
-    } else {
-        format!("{:.2} s", ms as f64 / 1000.0)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct StatementExecutionSummary {
-    pub index: usize,
-    pub affected_rows: Option<usize>,
-    pub row_count: Option<usize>,
-    pub duration_ms: u64,
-}
-
-pub struct BatchQueryOutcome {
-    pub last_result: QueryResult,
-    pub total_statements: usize,
-    pub total_affected: usize,
-    pub summaries: Vec<StatementExecutionSummary>,
-    pub duration_ms: u64,
-    pub schema: DbResult<SchemaSnapshot>,
-}
-
-pub struct UpdatedCellOutcome {
-    pub values: Vec<CellValue>,
-    pub locator: RowLocator,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TransactionAction {
-    Begin,
-    Commit,
-    Rollback,
-}
-
-pub struct TransactionOutcome {
-    pub schema: Option<DbResult<SchemaSnapshot>>,
-}
-
-struct PendingEntry {
-    session_id: u64,
-    callback: Box<dyn FnOnce(WorkerResponse)>,
-}
-
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-
-type TxListener = Rc<dyn Fn(bool)>;
-
-thread_local! {
-    static PENDING_CALLBACKS: RefCell<HashMap<u64, PendingEntry>> = RefCell::new(HashMap::new());
-    static TX_LISTENERS: RefCell<HashMap<u64, TxListener>> = RefCell::new(HashMap::new());
-}
-
-fn next_id() -> u64 {
-    NEXT_ID.fetch_add(1, Ordering::Relaxed)
-}
-
-fn register_callback(session_id: u64, callback: Box<dyn FnOnce(WorkerResponse)>) -> u64 {
-    let request_id = next_id();
-    PENDING_CALLBACKS.with(|pending| {
-        pending.borrow_mut().insert(
-            request_id,
-            PendingEntry {
-                session_id,
-                callback,
-            },
-        );
-    });
-    request_id
-}
-
-fn deliver_response(
-    session_id: u64,
-    request_id: u64,
-    response: WorkerResponse,
-    in_tx_update: Option<bool>,
-) {
-    glib::idle_add_once(move || {
-        let entry = PENDING_CALLBACKS.with(|pending| pending.borrow_mut().remove(&request_id));
-        if let Some(entry) = entry {
-            (entry.callback)(response);
-        }
-        if let Some(in_tx) = in_tx_update {
-            let listener =
-                TX_LISTENERS.with(|listeners| listeners.borrow().get(&session_id).cloned());
-            if let Some(cb) = listener {
-                cb(in_tx);
-            }
-        }
-    });
-}
-
-fn clear_session_callbacks(session_id: u64) {
-    PENDING_CALLBACKS.with(|pending| {
-        pending
-            .borrow_mut()
-            .retain(|_, entry| entry.session_id != session_id);
-    });
-    TX_LISTENERS.with(|listeners| {
-        listeners.borrow_mut().remove(&session_id);
-    });
-}
 
 pub struct DbSession {
     session_id: u64,
@@ -188,10 +71,7 @@ impl DbSession {
     }
 
     pub fn set_on_transaction_changed(&self, handler: impl Fn(bool) + 'static) {
-        let sid = self.session_id;
-        TX_LISTENERS.with(|listeners| {
-            listeners.borrow_mut().insert(sid, Rc::new(handler));
-        });
+        set_tx_listener(self.session_id, Rc::new(handler));
     }
 
     pub fn cancel(&self) {
@@ -213,9 +93,7 @@ impl DbSession {
         if let Some(sender) = &self.sender
             && sender.send(task).is_err()
         {
-            PENDING_CALLBACKS.with(|pending| {
-                pending.borrow_mut().remove(&request_id);
-            });
+            cancel_callback(request_id);
         }
     }
 
@@ -290,7 +168,7 @@ impl DbSession {
 
     pub fn execute_batch<F>(&self, statements: Vec<(String, Vec<CellValue>)>, on_done: F)
     where
-        F: FnOnce(Result<BatchQueryOutcome, (usize, DbError)>) + 'static,
+        F: FnOnce(Result<BatchQueryOutcome, BatchCallbackError>) + 'static,
     {
         let cancel_flag = self.cancel_flag.clone();
         self.dispatch(
@@ -302,234 +180,6 @@ impl DbSession {
             },
             move |response| {
                 if let WorkerResponse::Batch(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn fetch_table_rows<F>(&self, query: TableQuery, on_done: F)
-    where
-        F: FnOnce(DbResult<TablePage>) + 'static,
-    {
-        self.dispatch(
-            true,
-            |request_id| WorkerTask::FetchTableRows { request_id, query },
-            move |response| {
-                if let WorkerResponse::TablePage(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn update_table_cell<F>(
-        &self,
-        table_name: String,
-        locator: RowLocator,
-        column_name: String,
-        new_value: CellValue,
-        on_done: F,
-    ) where
-        F: FnOnce(DbResult<UpdatedCellOutcome>) + 'static,
-    {
-        self.dispatch(
-            true,
-            |request_id| WorkerTask::UpdateTableCell {
-                request_id,
-                table_name,
-                locator,
-                column_name,
-                new_value,
-            },
-            move |response| {
-                if let WorkerResponse::UpdatedCell(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn insert_table_row<F>(
-        &self,
-        table_name: String,
-        values: Vec<(String, CellValue)>,
-        on_done: F,
-    ) where
-        F: FnOnce(DbResult<()>) + 'static,
-    {
-        self.dispatch(
-            true,
-            |request_id| WorkerTask::InsertTableRow {
-                request_id,
-                table_name,
-                values,
-            },
-            move |response| {
-                if let WorkerResponse::InsertedRow(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn delete_table_row<F>(&self, table_name: String, locator: RowLocator, on_done: F)
-    where
-        F: FnOnce(DbResult<()>) + 'static,
-    {
-        self.dispatch(
-            true,
-            |request_id| WorkerTask::DeleteTableRow {
-                request_id,
-                table_name,
-                locator,
-            },
-            move |response| {
-                if let WorkerResponse::DeletedRow(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn run_transaction<F>(&self, action: TransactionAction, on_done: F)
-    where
-        F: FnOnce(DbResult<TransactionOutcome>) + 'static,
-    {
-        self.dispatch(
-            true,
-            |request_id| WorkerTask::RunTransaction { request_id, action },
-            move |response| {
-                if let WorkerResponse::Transaction(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn run_integrity_check<F>(&self, mode: IntegrityCheckMode, on_done: F)
-    where
-        F: FnOnce(DbResult<IntegrityCheckReport>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::RunIntegrityCheck { request_id, mode },
-            move |response| {
-                if let WorkerResponse::IntegrityCheck(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn run_foreign_key_check<F>(&self, on_done: F)
-    where
-        F: FnOnce(DbResult<ForeignKeyCheckReport>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::RunForeignKeyCheck { request_id },
-            move |response| {
-                if let WorkerResponse::ForeignKeyCheck(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn backup_database<F>(&self, destination: PathBuf, on_done: F)
-    where
-        F: FnOnce(DbResult<BackupReport>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::BackupDatabase {
-                request_id,
-                destination,
-            },
-            move |response| {
-                if let WorkerResponse::Backup(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn restore_database<F>(&self, source: PathBuf, on_done: F)
-    where
-        F: FnOnce(DbResult<RestoreReport>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::RestoreDatabase { request_id, source },
-            move |response| {
-                if let WorkerResponse::Restore(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn import_csv<F>(&self, request: CsvImportRequest, on_done: F)
-    where
-        F: FnOnce(DbResult<CsvImportReport>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::ImportCsv {
-                request_id,
-                request,
-            },
-            move |response| {
-                if let WorkerResponse::CsvImport(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn validate_statements<F>(&self, statements: Vec<(usize, String)>, on_done: F)
-    where
-        F: FnOnce(Vec<SqlStatementIssue>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::ValidateStatements {
-                request_id,
-                statements,
-            },
-            move |response| {
-                if let WorkerResponse::ValidatedStatements(issues) = response {
-                    on_done(issues);
-                }
-            },
-        );
-    }
-
-    pub fn run_maintenance<F>(&self, op: MaintenanceOperation, on_done: F)
-    where
-        F: FnOnce(DbResult<MaintenanceReport>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::RunMaintenance { request_id, op },
-            move |response| {
-                if let WorkerResponse::Maintenance(result) = response {
-                    on_done(result);
-                }
-            },
-        );
-    }
-
-    pub fn inspect_stats<F>(&self, kind: InspectionReportKind, on_done: F)
-    where
-        F: FnOnce(DbResult<InspectionOutcome>) + 'static,
-    {
-        self.dispatch(
-            false,
-            |request_id| WorkerTask::InspectStats { request_id, kind },
-            move |response| {
-                if let WorkerResponse::Inspection(result) = response {
                     on_done(result);
                 }
             },
