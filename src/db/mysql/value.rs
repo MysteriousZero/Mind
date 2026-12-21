@@ -25,16 +25,12 @@ pub(super) fn from_mysql_value(v: &Value) -> CellValue {
             Ok(s) => CellValue::Text(s),
             Err(_) => CellValue::Bytes(b.clone()),
         },
-        Value::Date(year, month, day, hour, minute, second, micros) => {
-            CellValue::Text(format_mysql_date(
-                *year, *month, *day, *hour, *minute, *second, *micros,
-            ))
-        }
-        Value::Time(is_neg, days, hours, minutes, seconds, micros) => {
-            CellValue::Text(format_mysql_time(
-                *is_neg, *days, *hours, *minutes, *seconds, *micros,
-            ))
-        }
+        Value::Date(year, month, day, hour, minute, second, micros) => CellValue::Text(
+            format_mysql_date(*year, *month, *day, *hour, *minute, *second, *micros),
+        ),
+        Value::Time(is_neg, days, hours, minutes, seconds, micros) => CellValue::Text(
+            format_mysql_time(*is_neg, *days, *hours, *minutes, *seconds, *micros),
+        ),
     }
 }
 

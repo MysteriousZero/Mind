@@ -1,11 +1,13 @@
-use super::connection::{MySqlDatabase, map_mysql_error, query_with_conn, row_to_cells, to_mysql_value};
+use super::connection::{
+    MySqlDatabase, map_mysql_error, query_with_conn, row_to_cells, to_mysql_value,
+};
 use super::schema_reader::{quote_mysql_ident, quote_mysql_qualified};
 use super::table_ops::{build_mysql_pk_where, read_relation_info};
 use crate::db::error::{DbError, DbResult};
 use crate::db::metadata::ColumnMetadata;
 use crate::db::query::{CellValue, RowLocator};
-use mysql::prelude::Queryable;
 use mysql::Value;
+use mysql::prelude::Queryable;
 
 impl MySqlDatabase {
     pub fn update_table_cell(
@@ -115,7 +117,11 @@ impl MySqlDatabase {
         })
     }
 
-    pub fn insert_table_row(&self, table_name: &str, values: &[(String, CellValue)]) -> DbResult<()> {
+    pub fn insert_table_row(
+        &self,
+        table_name: &str,
+        values: &[(String, CellValue)],
+    ) -> DbResult<()> {
         let mut conn = self.conn.lock().expect("mysql connection lock");
         let (is_table, table_columns) = read_relation_info(&mut conn, table_name)?;
         if !is_table {
@@ -131,7 +137,11 @@ impl MySqlDatabase {
 
         let qualified = quote_mysql_qualified(table_name);
         if values.is_empty() {
-            query_with_conn(&mut conn, &format!("INSERT INTO {qualified} () VALUES ()"), &[])?;
+            query_with_conn(
+                &mut conn,
+                &format!("INSERT INTO {qualified} () VALUES ()"),
+                &[],
+            )?;
             return Ok(());
         }
         let cols = values

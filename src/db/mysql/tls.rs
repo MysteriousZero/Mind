@@ -62,10 +62,7 @@ impl MySqlSslMode {
     }
 
     pub fn to_index(self) -> u32 {
-        Self::ALL
-            .iter()
-            .position(|&mode| mode == self)
-            .unwrap_or(1) as u32
+        Self::ALL.iter().position(|&mode| mode == self).unwrap_or(1) as u32
     }
 
     pub fn uses_root_cert(self) -> bool {

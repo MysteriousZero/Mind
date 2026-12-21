@@ -91,7 +91,10 @@ fn live_mysql_end_to_end_suite() {
 
     // Temporal value formatting.
     let res = backend
-        .execute_with_params("SELECT created_on FROM customers WHERE id = ?", &[CellValue::Integer(1)])
+        .execute_with_params(
+            "SELECT created_on FROM customers WHERE id = ?",
+            &[CellValue::Integer(1)],
+        )
         .expect("select date");
     assert_eq!(res.rows[0][0], CellValue::Text("2026-12-21".into()));
 
@@ -141,7 +144,10 @@ fn live_mysql_end_to_end_suite() {
 
     // EXPLAIN & validation with offset.
     let plan = backend
-        .explain_query_plan_with_params("SELECT * FROM customers WHERE id = ?", &[CellValue::Integer(1)])
+        .explain_query_plan_with_params(
+            "SELECT * FROM customers WHERE id = ?",
+            &[CellValue::Integer(1)],
+        )
         .expect("explain");
     assert!(!plan.is_empty());
 

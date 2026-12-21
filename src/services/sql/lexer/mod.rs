@@ -256,7 +256,8 @@ fn scan_sql_statements(dialect: SqlDialect, sql: &str, cursor: Option<usize>) ->
     };
 
     while i < sql.len() {
-        if dialect == SqlDialect::MySql && at_stmt_start
+        if dialect == SqlDialect::MySql
+            && at_stmt_start
             && let Some((new_delim, next_pos)) = mysql::parse_delimiter_directive(sql, i)
         {
             active_delim = new_delim;

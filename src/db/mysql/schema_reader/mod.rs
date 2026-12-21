@@ -238,7 +238,10 @@ mod tests {
         assert_eq!(quote_mysql_ident("users"), "`users`");
         assert_eq!(quote_mysql_ident("bad`name"), "`bad``name`");
         assert_eq!(quote_mysql_qualified("app.orders"), "`app`.`orders`");
-        assert_eq!(split_mysql_table_name("app.orders"), (Some("app"), "orders"));
+        assert_eq!(
+            split_mysql_table_name("app.orders"),
+            (Some("app"), "orders")
+        );
         assert_eq!(split_mysql_table_name("orders"), (None, "orders"));
         assert_eq!(format_mysql_qualified("app", "app", "orders"), "orders");
         assert_eq!(

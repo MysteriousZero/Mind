@@ -95,7 +95,8 @@ impl MysqlForm {
             .and_then(|s| MySqlSslMode::parse(s).ok())
             .unwrap_or_default();
         let ssl_labels: Vec<&str> = MySqlSslMode::ALL.iter().map(|m| m.label()).collect();
-        let ssl_dropdown = DropDown::new(Some(StringList::new(&ssl_labels)), None::<gtk::Expression>);
+        let ssl_dropdown =
+            DropDown::new(Some(StringList::new(&ssl_labels)), None::<gtk::Expression>);
         ssl_dropdown.set_selected(initial_ssl.to_index());
 
         let ca_row = GtkBox::new(Orientation::Horizontal, 6);

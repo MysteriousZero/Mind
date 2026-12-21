@@ -3,8 +3,8 @@ use super::schema_reader::{quote_mysql_ident, quote_mysql_qualified};
 use super::table_ops::read_relation_info;
 use crate::db::backend::{CsvImportReport, CsvImportRequest};
 use crate::db::error::{DbError, DbResult};
-use mysql::prelude::Queryable;
 use mysql::Value;
+use mysql::prelude::Queryable;
 use std::collections::HashSet;
 use std::time::Instant;
 

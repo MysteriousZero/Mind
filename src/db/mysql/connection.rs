@@ -1,4 +1,6 @@
-use super::tls::{MySqlSslMode, MySqlTlsConfig, format_mysql_connect_error, is_tls_unsupported_error};
+use super::tls::{
+    MySqlSslMode, MySqlTlsConfig, format_mysql_connect_error, is_tls_unsupported_error,
+};
 pub(super) use super::value::{
     extract_mysql_error_offset, row_i32, row_opt_string, row_string, row_to_cells, to_mysql_value,
     update_tx_state,
@@ -229,9 +231,7 @@ pub(super) fn query_with_conn(
     params: &[CellValue],
 ) -> DbResult<QueryResult> {
     let (columns, affected, rows) = if params.is_empty() {
-        let result = conn
-            .query_iter(sql)
-            .map_err(|e| map_mysql_error(sql, e))?;
+        let result = conn.query_iter(sql).map_err(|e| map_mysql_error(sql, e))?;
         let columns: Vec<String> = result
             .columns()
             .as_ref()
