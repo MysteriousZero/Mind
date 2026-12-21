@@ -93,7 +93,9 @@ impl MongoDatabase {
         })
     }
 
-    pub(super) fn sanitized_or_raw_uri(&self) -> String {
+    /// Returns the raw connection URI, including embedded credentials, for passing to
+    /// external tools (`mongodump`/`mongorestore`) via `0o600` temporary config files.
+    pub(super) fn raw_uri(&self) -> String {
         self.uri.clone()
     }
 

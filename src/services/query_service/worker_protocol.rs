@@ -148,7 +148,12 @@ pub fn execute_batch_with_cancel(
         }
     }
 
-    let last_result = last_result.expect("batch must contain at least one statement");
+    let Some(last_result) = last_result else {
+        return Err((
+            0,
+            DbError::InvalidOperation("Batch must contain at least one statement.".into()),
+        ));
+    };
     let schema = if cancel_flag.load(Ordering::SeqCst) {
         Err(DbError::Cancelled)
     } else {
@@ -163,4 +168,26 @@ pub fn execute_batch_with_cancel(
         duration_ms: batch_started.elapsed().as_millis() as u64,
         schema,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::execute_batch_with_cancel;
+    use crate::db::backend::ConnectionConfig;
+    use crate::db::error::DbError;
+    use crate::db::registry::DriverRegistry;
+    use std::sync::atomic::AtomicBool;
+
+    #[test]
+    fn empty_batch_returns_error_instead_of_panicking() {
+        let backend = DriverRegistry::with_builtin_drivers()
+            .connect(&ConnectionConfig::sqlite(":memory:"))
+            .expect("connect in-memory sqlite");
+        let cancel_flag = AtomicBool::new(false);
+        let Err(err) = execute_batch_with_cancel(&*backend, &[], &cancel_flag) else {
+            panic!("empty batch should return an error");
+        };
+        assert_eq!(err.0, 0);
+        assert!(matches!(err.1, DbError::InvalidOperation(_)));
+    }
 }

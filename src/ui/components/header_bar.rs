@@ -17,6 +17,7 @@ fn icon_button(icon_name: &str, tooltip: &str) -> Button {
 
     button.set_child(Some(&icon::image(icon_name)));
     button.set_tooltip_text(Some(tooltip));
+    button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
     button.add_css_class("flat");
 
     button
@@ -39,6 +40,7 @@ pub fn build(
     let menu_button = MenuButton::new();
     menu_button.set_child(Some(&icon::image("menu")));
     menu_button.set_tooltip_text(Some("Application menu"));
+    menu_button.update_property(&[gtk::accessible::Property::Label("Application menu")]);
     menu_button.add_css_class("flat");
     let view_menu = if let Some(model) = menu_model {
         let panel = ViewMenuPanel::build();
