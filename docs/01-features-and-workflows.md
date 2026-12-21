@@ -59,8 +59,9 @@ workspace.
   - **PostgreSQL:** `ANALYZE`, `VACUUM`, `VACUUM (ANALYZE)`, `REINDEX`, `REFRESH MATERIALIZED VIEW`,
     `pg_dump`/`pg_restore` backup & restore, plus a read-only **Administration** suite (database/relation sizes, active queries,
     idle-in-transaction sessions, locks/blocking queries, index usage, unused indexes, and table scans).
-  - **MySQL:** `ANALYZE TABLE`, `OPTIMIZE TABLE`, `CHECK TABLE`, `REPAIR TABLE`, `mysqldump`/`mysql`
-    backup & restore, plus read-only **Administration** views.
+  - **MySQL:** `ANALYZE TABLE`, `OPTIMIZE TABLE`, `CHECK TABLE`, `mysqldump`/`mysql`
+    backup & restore, plus read-only **Administration** views (`REPAIR TABLE` can be run
+    manually in the SQL editor).
   - **MongoDB:** Collection and index management, `mongodump`/`mongorestore` backup & restore,
     plus read-only **Administration** views.
 

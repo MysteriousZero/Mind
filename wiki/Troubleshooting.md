@@ -30,6 +30,6 @@ your session, Mind keeps passwords in memory for the current session only.
 ## `VACUUM` or `REINDEX CONCURRENTLY` fails
 
 SQLite, PostgreSQL, and MySQL do not allow certain maintenance operations (such as `VACUUM` or
-`REINDEX CONCURRENTLY` in PostgreSQL, or `ANALYZE`/`OPTIMIZE`/`CHECK`/`REPAIR` in MySQL) inside
+`REINDEX CONCURRENTLY` in PostgreSQL, or `ANALYZE`/`OPTIMIZE`/`CHECK` in MySQL) inside
 an active transaction block. Commit or roll back the open transaction first before running
 maintenance.

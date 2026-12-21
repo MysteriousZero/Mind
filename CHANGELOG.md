@@ -40,7 +40,7 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.
   - Paginated data browser with sorting, search, inline editing, insert/delete dialogs, CSV/JSON
     export, and RFC 4180 CSV import.
   - Database maintenance (`ANALYZE`, `VACUUM`, `REINDEX`, `REFRESH MATERIALIZED VIEW`,
-    `OPTIMIZE TABLE`, `CHECK TABLE`, `REPAIR TABLE`), native dump/restore (`pg_dump`/`pg_restore`,
+    `OPTIMIZE TABLE`, `CHECK TABLE`), native dump/restore (`pg_dump`/`pg_restore`,
     `mysqldump`/`mysql`, `mongodump`/`mongorestore`), and read-only administration views for
     PostgreSQL, MySQL, and MongoDB.
 - **Customization & Theming:**
