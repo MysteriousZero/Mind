@@ -187,10 +187,83 @@ jobs:
           MIND_TEST_CONTAINERS: "1"
         run: cargo test live_mongodb_end_to_end_suite -- --nocapture
 
+  postgres-integration:
+    name: PostgreSQL Live Integration Tests
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ghcr.io/samsterzero/mind-ci:latest
+      options: -v /var/run/docker.sock:/var/run/docker.sock
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            /usr/local/cargo/registry/index/
+            /usr/local/cargo/registry/cache/
+            /usr/local/cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Verify Docker socket access
+        run: test -S /var/run/docker.sock && ls -la /var/run/docker.sock
+
+      - name: Run live PostgreSQL integration tests
+        env:
+          MIND_TEST_CONTAINERS: "1"
+        run: cargo test live_postgres_end_to_end_suite -- --nocapture
+
+  mysql-integration:
+    name: MySQL Live Integration Tests
+    needs: [changes]
+    if: ${{ needs.changes.outputs.rust == 'true' }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ghcr.io/samsterzero/mind-ci:latest
+      options: -v /var/run/docker.sock:/var/run/docker.sock
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            /usr/local/cargo/registry/index/
+            /usr/local/cargo/registry/cache/
+            /usr/local/cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Verify Docker socket access
+        run: test -S /var/run/docker.sock && ls -la /var/run/docker.sock
+
+      - name: Run live MySQL integration tests
+        env:
+          MIND_TEST_CONTAINERS: "1"
+        run: cargo test live_mysql_end_to_end_suite -- --nocapture
+
   ci-status:
     name: CI Status
     runs-on: ubuntu-26.04
-    needs: [changes, docs-check, ci-check, check-and-test, mongodb-integration]
+    needs:
+      [
+        changes,
+        docs-check,
+        ci-check,
+        check-and-test,
+        mongodb-integration,
+        postgres-integration,
+        mysql-integration,
+      ]
     if: always()
     steps:
       - name: Evaluate required job outcomes
@@ -200,7 +273,9 @@ jobs:
             "${{ needs.docs-check.result }}" \
             "${{ needs.ci-check.result }}" \
             "${{ needs.check-and-test.result }}" \
-            "${{ needs.mongodb-integration.result }}"; do
+            "${{ needs.mongodb-integration.result }}" \
+            "${{ needs.postgres-integration.result }}" \
+            "${{ needs.mysql-integration.result }}"; do
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
               echo "A required CI job failed or was cancelled ($result)."
               exit 1
