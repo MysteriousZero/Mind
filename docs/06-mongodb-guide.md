@@ -36,10 +36,12 @@ flowchart LR
 - **URI Mode:** Supports `mongodb://` and `mongodb+srv://` URIs. Any embedded password in a saved URI is stripped before persisting profiles to SQLite; passwords are stored in the OS keyring (`org.freedesktop.secrets`) when enabled.
 - **Driver Options:** `ConnectionConfig` supports `replicaSet`, `authMechanism` (`SCRAM-SHA-256`, `SCRAM-SHA-1`, `MONGODB-X509`, `PLAIN`), `readPreference`, `directConnection`, `connectTimeoutMS`, `serverSelectionTimeoutMS`, `maxPoolSize`, and `minPoolSize`.
 - **TLS Modes (`rustls`):**
-  - **Default:** `Disable` for loopback (`localhost`, `127.0.0.1`, `::1`); `Require` for remote hosts. Explicit TLS parameters in a direct URI are preserved unless overridden.
-  - **Require TLS:** Uses system/Mozilla root CAs and verifies server hostname.
-  - **Verify CA:** Validates the server certificate against a custom PEM root CA file and verifies hostname.
-  - **Allow invalid certificates (INSECURE):** Opt-in only for local/testing servers; disables certificate verification.
+  - **Default:** `require` for remote hosts; `disable` for loopback hosts (`localhost`, `127.0.0.1`, `::1`) when no explicit URI is supplied.
+  - **URI Preservation:** Explicit TLS parameters in a direct URI (`mongodb+srv://`, `tls=`, `ssl=`, `tlsCAFile=`, `tlsAllowInvalidCertificates=`) are preserved and never silently overridden unless `sslmode` is explicitly chosen.
+  - **`require`:** Enables TLS using system/Mozilla root CAs and verifies the server hostname.
+  - **`verify-ca`:** Configures a custom PEM root CA file while **retaining hostname verification**.
+  - **`insecure` (Allow invalid certificates — UNSAFE):** Opt-in only (`allow_invalid_certificates = true`) for local/testing servers; disables certificate verification and displays an explicit warning.
+  - **`disable`:** Explicitly disables TLS (`Tls::Disabled`).
 
 ---
 

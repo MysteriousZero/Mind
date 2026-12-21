@@ -54,7 +54,9 @@ flowchart TD
 
 ---
 
-## Network Transport Security (PostgreSQL)
+## Network Transport Security
+
+### PostgreSQL TLS
 
 `src/db/postgres/tls.rs` configures `rustls` without insecure silent downgrades when verification is
 selected:
@@ -66,6 +68,34 @@ selected:
 | `verify-ca` | Required | Yes (System / custom PEM) | No | Validates certificate chain |
 | `verify-full` | Required | Yes (System / custom PEM) | Yes | Strictest verification mode |
 | `disable` | None | No | No | Displays explicit red unencrypted warning |
+
+### MySQL TLS
+
+`src/db/mysql/tls.rs` maps `MySqlSslMode` to `mysql::SslOpts`:
+
+| Mode | TLS | Certificate Validation | Hostname Validation | Notes |
+| --- | --- | --- | --- | --- |
+| `disable` | No | No | No | Unencrypted connection |
+| `prefer` | Yes, if available | Disabled | Disabled | Default mode; falls back to plaintext if TLS is unavailable |
+| `require` | Yes | Disabled | Disabled | Encrypts transport without verifying identity |
+| `verify-ca` | Yes | Enabled | Disabled | Validates certificate chain (system or custom PEM Root CA) |
+| `verify-full` | Yes | Enabled | Enabled | Validates certificate chain and server hostname |
+
+> [!WARNING]
+> In MySQL `prefer` and `require` modes, certificate validation and hostname validation are both **disabled** (`with_danger_accept_invalid_certs(true)` and `with_danger_skip_domain_validation(true)`). They protect against passive eavesdropping when TLS is negotiated, but do **not** prevent active man-in-the-middle (MITM) attacks, and `prefer` can fall back to plaintext. Use `verify-full` (or `verify-ca` when only CA chain validation is intended) for verified connections.
+
+### MongoDB TLS
+
+`src/db/mongodb/tls.rs` configures `mongodb::options::Tls` (`rustls`):
+
+| Mode | TLS | Certificate Validation | Hostname Validation | Notes |
+| --- | --- | --- | --- | --- |
+| `disable` | No | No | No | Default for loopback (`localhost`, `127.0.0.1`, `::1`) without an explicit URI |
+| `require` | Yes | Enabled (system CAs) | Enabled | Default for remote hosts |
+| `verify-ca` | Yes | Enabled (custom PEM Root CA) | Enabled | Custom root CA while retaining hostname verification |
+| `insecure` | Yes | Disabled | Disabled | **Unsafe:** sets `allow_invalid_certificates = true`; testing only |
+
+Explicit TLS parameters supplied in a MongoDB connection URI (`mongodb+srv://`, `tls=`, `ssl=`, `tlsCAFile=`, `tlsAllowInvalidCertificates=`) are preserved and not silently overridden unless `sslmode` is explicitly selected.
 
 ---
 
