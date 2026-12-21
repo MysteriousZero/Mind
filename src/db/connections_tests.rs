@@ -81,3 +81,67 @@ fn records_pins_and_removes_connections() {
             .is_none()
     );
 }
+
+#[test]
+fn saves_and_restores_sqlite_and_postgres_profiles_with_empty_and_edited_names() {
+    let store = ConnectionStore::open_in_memory().expect("open memory store");
+
+    // SQLite: custom profile name is trimmed and persisted, and re-opening with None keeps it.
+    let sqlite_cfg = ConnectionConfig::sqlite(Path::new("/tmp/analytics.db"));
+    let created = store
+        .record_connection_with_name(&sqlite_cfg, Some("  Analytics Local  "))
+        .expect("record sqlite with profile");
+    assert_eq!(created.name, "Analytics Local");
+
+    let restored = store
+        .get_connection(&created.key)
+        .expect("get sqlite")
+        .expect("sqlite profile exists");
+    assert_eq!(restored.name, "Analytics Local");
+
+    let reopened = store
+        .record_connection(&sqlite_cfg)
+        .expect("reopen sqlite without explicit name");
+    assert_eq!(reopened.name, "Analytics Local");
+
+    // SQLite: editing profile name updates it cleanly.
+    let edited = store
+        .save_profile(Some(&created.key), Some("Analytics Prod"), &sqlite_cfg)
+        .expect("edit sqlite profile");
+    assert_eq!(edited.name, "Analytics Prod");
+
+    // SQLite: empty/whitespace profile name falls back to filename.
+    let empty_sqlite = ConnectionConfig::sqlite(Path::new("/tmp/empty.db"));
+    let fallback_sqlite = store
+        .record_connection_with_name(&empty_sqlite, Some("   "))
+        .expect("record sqlite with whitespace profile");
+    assert_eq!(fallback_sqlite.name, "empty.db");
+
+    // PostgreSQL: empty profile falls back to database name; custom profile persists across restore.
+    let pg_cfg = ConnectionConfig::new("postgres")
+        .with_param("host", "pg.example.internal")
+        .with_param("port", "5432")
+        .with_param("database", "warehouse")
+        .with_param("user", "analyst");
+    let pg_fallback = store
+        .record_connection_with_name(&pg_cfg, Some(""))
+        .expect("record pg with empty profile");
+    assert_eq!(pg_fallback.name, "warehouse");
+
+    let pg_named = store
+        .record_connection_with_name(&pg_cfg, Some("Primary Warehouse"))
+        .expect("record pg with custom profile");
+    assert_eq!(pg_named.name, "Primary Warehouse");
+
+    let listed = store.list_connections(10).expect("list all");
+    assert!(
+        listed
+            .iter()
+            .any(|p| p.key == sqlite_cfg.connection_key() && p.name == "Analytics Prod")
+    );
+    assert!(
+        listed
+            .iter()
+            .any(|p| p.key == pg_cfg.connection_key() && p.name == "Primary Warehouse")
+    );
+}

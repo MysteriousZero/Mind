@@ -135,6 +135,15 @@ impl ConnectionUiContext {
     }
 
     pub fn open_sqlite_path(&self, path: &Path, create_new: bool) {
+        self.open_sqlite_path_with_name(None, path, create_new);
+    }
+
+    pub fn open_sqlite_path_with_name(
+        &self,
+        custom_name: Option<&str>,
+        path: &Path,
+        create_new: bool,
+    ) {
         if create_new && path.exists() {
             self.status
                 .set_text("That file already exists. Choose another filename.");
@@ -155,12 +164,18 @@ impl ConnectionUiContext {
 
         let ctx_switch = self.clone();
         let target_path = path.to_path_buf();
+        let owned_name = custom_name.map(str::to_string);
         confirm_if_in_transaction(&self.window, &self.state, &self.status, move || {
-            ctx_switch.open_sqlite_path_confirmed(&target_path, create_new);
+            ctx_switch.open_sqlite_path_confirmed(owned_name.as_deref(), &target_path, create_new);
         });
     }
 
-    pub(super) fn open_sqlite_path_confirmed(&self, path: &Path, _create_new: bool) {
+    pub(super) fn open_sqlite_path_confirmed(
+        &self,
+        custom_name: Option<&str>,
+        path: &Path,
+        _create_new: bool,
+    ) {
         let config = ConnectionConfig::sqlite(path);
         let backend = match self.state.driver_registry.connect(&config) {
             Ok(backend) => backend,
@@ -171,6 +186,6 @@ impl ConnectionUiContext {
             }
         };
 
-        self.activate_backend(None, &config, backend);
+        self.activate_backend(custom_name, &config, backend);
     }
 }

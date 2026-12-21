@@ -117,8 +117,12 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
             show_connect_dialog(
                 &ctx_for_connect.window,
                 registry,
-                move |path, create_new| {
-                    ctx_sqlite.open_sqlite_path(&path, create_new);
+                move |custom_name, path, create_new| {
+                    ctx_sqlite.open_sqlite_path_with_name(
+                        custom_name.as_deref(),
+                        &path,
+                        create_new,
+                    );
                 },
                 move |res, save_conn| {
                     let ctx_switch = ctx_pg.clone();
