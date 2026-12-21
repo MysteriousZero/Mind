@@ -132,7 +132,23 @@ fn preserves_decimal128_and_nested_bson_on_edit() {
     assert!(matches!(arr, Bson::Array(_)));
 
     let oid = ObjectId::new();
-    let res = docs_to_query_result(&[doc! { "_id": oid, "items": [1, 2] }], None);
+    let res = docs_to_query_result(&[doc! { "_id": oid, "items": [1_i32, 2_i64] }], None);
     assert_eq!(res.rows[0][0], CellValue::Text(oid.to_hex()));
-    assert_eq!(res.rows[0][1], CellValue::Text("[1,2]".into()));
+    assert_eq!(
+        res.rows[0][1],
+        CellValue::Text(r#"[{"$numberInt":"1"},{"$numberLong":"2"}]"#.into())
+    );
+    let roundtrip_arr = cell_to_typed_bson(&res.rows[0][1], Some(&Bson::Array(vec![]))).unwrap();
+    assert_eq!(
+        roundtrip_arr,
+        Bson::Array(vec![Bson::Int32(1), Bson::Int64(2)])
+    );
+
+    let doc_res = docs_to_query_result(&[doc! { "nested": { "i32": 1_i32, "i64": 1_i64 } }], None);
+    let roundtrip_doc =
+        cell_to_typed_bson(&doc_res.rows[0][0], Some(&Bson::Document(doc! {}))).unwrap();
+    assert_eq!(
+        roundtrip_doc,
+        Bson::Document(doc! { "i32": 1_i32, "i64": 1_i64 })
+    );
 }

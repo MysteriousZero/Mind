@@ -170,25 +170,43 @@ pub(super) fn install_context_menu(params: ContextMenuParams<'_>) -> PopoverMenu
                 .borrow()
                 .get(pos as usize)
                 .and_then(|l| l.clone());
-            show_json_cell_dialog(
-                &container_ref,
-                &col_name,
-                value,
-                can_save && col_name != "_id" && locator.is_some(),
-                {
-                    let on_edit = on_edit.clone();
-                    let on_edit_error = on_edit_error.clone();
-                    move |new_text| {
-                        let Some(loc) = locator.clone() else {
-                            notify_edit_error(&on_edit_error, "Row locator missing.");
-                            return;
-                        };
-                        if let Some(cb) = on_edit.as_ref() {
-                            cb(pos, loc, col_name_save.clone(), CellValue::Text(new_text));
+            let editable_cell = can_save
+                && col_name != "_id"
+                && locator.is_some()
+                && !matches!(value, CellValue::Bytes(_));
+            let orig_value = value.clone();
+            show_json_cell_dialog(&container_ref, &col_name, value, editable_cell, {
+                let on_edit = on_edit.clone();
+                let on_edit_error = on_edit_error.clone();
+                move |new_text| {
+                    let Some(loc) = locator.clone() else {
+                        notify_edit_error(&on_edit_error, "Row locator missing.");
+                        return;
+                    };
+                    let typed_value = match &orig_value {
+                        CellValue::Null if new_text.trim().eq_ignore_ascii_case("NULL") => {
+                            CellValue::Null
                         }
+                        CellValue::Integer(_) => new_text
+                            .trim()
+                            .parse::<i64>()
+                            .map(CellValue::Integer)
+                            .unwrap_or(CellValue::Text(new_text)),
+                        CellValue::Float(_) => new_text
+                            .trim()
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|f| f.is_finite())
+                            .map(CellValue::Float)
+                            .unwrap_or(CellValue::Text(new_text)),
+                        CellValue::Bytes(_) => return,
+                        _ => CellValue::Text(new_text),
+                    };
+                    if let Some(cb) = on_edit.as_ref() {
+                        cb(pos, loc, col_name_save.clone(), typed_value);
                     }
-                },
-            );
+                }
+            });
         });
         action_group.add_action(&action);
     }

@@ -82,8 +82,17 @@ impl MongoDatabase {
             let docs = collect_cursor(cursor).await?;
             let result = docs_to_query_result(&docs, None);
 
-            let columns = build_page_columns(&docs, &result.columns);
-            let editable = result.columns.iter().any(|c| c == "_id");
+            let mut columns = build_page_columns(&docs, &result.columns);
+            let editable = docs.is_empty() || result.columns.iter().any(|c| c == "_id");
+            if docs.is_empty() && columns.is_empty() {
+                columns.push(ColumnMetadata {
+                    name: "_id".into(),
+                    data_type: "ObjectId".into(),
+                    not_null: false,
+                    primary_key_position: 1,
+                    default_value: None,
+                });
+            }
             let locators = if editable {
                 docs.iter()
                     .map(|d| {

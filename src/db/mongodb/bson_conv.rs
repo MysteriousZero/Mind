@@ -29,7 +29,7 @@ pub(super) fn bson_to_cell(v: &Bson) -> CellValue {
         Bson::MaxKey => CellValue::Text("{\"$maxKey\":1}".into()),
         Bson::Binary(bin) => CellValue::Bytes(bin.bytes.clone()),
         Bson::Document(_) | Bson::Array(_) => {
-            let json: serde_json::Value = v.clone().into();
+            let json = v.clone().into_canonical_extjson();
             CellValue::Text(json.to_string())
         }
         other => CellValue::Text(other.to_string()),

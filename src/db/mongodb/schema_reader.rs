@@ -20,27 +20,7 @@ impl super::connection::MongoDatabase {
     ) -> DbResult<SchemaSnapshot> {
         let effective_limit = sample_limit.clamp(1, 500);
         self.runtime.block_on(async {
-            let all_dbs = self
-                .client
-                .list_database_names()
-                .await
-                .unwrap_or_else(|_| vec![self.active_db.clone()]);
-
-            let mut schemas: Vec<String> = all_dbs
-                .into_iter()
-                .filter(|name| {
-                    name == &self.active_db
-                        || !matches!(name.as_str(), "admin" | "local" | "config")
-                })
-                .collect();
-            if !schemas.contains(&self.active_db) {
-                schemas.insert(0, self.active_db.clone());
-            }
-
-            let mut snapshot = SchemaSnapshot {
-                schemas,
-                ..Default::default()
-            };
+            let mut snapshot = SchemaSnapshot::default();
 
             let db = self.db();
             let mut cursor = db

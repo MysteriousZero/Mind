@@ -8,6 +8,7 @@ use crate::db::backend::{
 use crate::db::error::{DbError, DbResult};
 use crate::db::query::{CellValue, QueryResult};
 use mongodb::bson::{Document, doc};
+use mongodb::results::CollectionType;
 use std::collections::HashSet;
 use std::time::Instant;
 
@@ -60,25 +61,33 @@ impl MongoDatabase {
             docs.push(doc);
         }
 
-        let rows_imported = if docs.is_empty() {
-            0
-        } else {
-            self.runtime.block_on(async {
-                let res = self
-                    .db()
+        let (rows_imported, created_table) = self.runtime.block_on(async {
+            let db = self.db();
+            let mut created = false;
+            if request.create_table {
+                db.create_collection(coll_name)
+                    .await
+                    .map_err(|e| map_mongo_err("createCollection", e))?;
+                created = true;
+            }
+            let imported = if docs.is_empty() {
+                0
+            } else {
+                let res = db
                     .collection::<Document>(coll_name)
                     .insert_many(docs)
                     .await
                     .map_err(|e| map_mongo_err("insertMany", e))?;
-                Ok::<usize, DbError>(res.inserted_ids.len())
-            })?
-        };
+                res.inserted_ids.len()
+            };
+            Ok::<(usize, bool), DbError>((imported, created))
+        })?;
 
         let schema = self.load_schema_snapshot();
         Ok(CsvImportReport {
             table_name: coll_name.to_string(),
             rows_imported,
-            created_table: request.create_table,
+            created_table,
             schema,
             duration_ms: started.elapsed().as_millis() as u64,
         })
@@ -120,35 +129,31 @@ impl MongoDatabase {
                     ))
                 }
                 InspectionReportKind::TableAndIndexSizes => {
-                    let names = db
-                        .list_collection_names()
-                        .await
-                        .map_err(|e| map_mongo_err("listCollections", e))?;
+                    let names = list_non_view_collections(&db).await?;
                     let mut rows = Vec::new();
                     for name in names {
-                        if name.starts_with("system.") {
-                            continue;
-                        }
-                        if let Ok(s) = db.run_command(doc! { "collStats": &name }).await {
-                            let count = s
-                                .get_i64("count")
-                                .or_else(|_| s.get_i32("count").map(i64::from))
-                                .unwrap_or(0);
-                            let size = s
-                                .get_i64("size")
-                                .or_else(|_| s.get_i32("size").map(i64::from))
-                                .unwrap_or(0);
-                            let idx_size = s
-                                .get_i64("totalIndexSize")
-                                .or_else(|_| s.get_i32("totalIndexSize").map(i64::from))
-                                .unwrap_or(0);
-                            rows.push(vec![
-                                CellValue::Text(name),
-                                CellValue::Integer(count),
-                                CellValue::Integer(size),
-                                CellValue::Integer(idx_size),
-                            ]);
-                        }
+                        let s = db
+                            .run_command(doc! { "collStats": &name })
+                            .await
+                            .map_err(|e| map_mongo_err(&format!("collStats '{name}'"), e))?;
+                        let count = s
+                            .get_i64("count")
+                            .or_else(|_| s.get_i32("count").map(i64::from))
+                            .unwrap_or(0);
+                        let size = s
+                            .get_i64("size")
+                            .or_else(|_| s.get_i32("size").map(i64::from))
+                            .unwrap_or(0);
+                        let idx_size = s
+                            .get_i64("totalIndexSize")
+                            .or_else(|_| s.get_i32("totalIndexSize").map(i64::from))
+                            .unwrap_or(0);
+                        rows.push(vec![
+                            CellValue::Text(name),
+                            CellValue::Integer(count),
+                            CellValue::Integer(size),
+                            CellValue::Integer(idx_size),
+                        ]);
                     }
                     let count = rows.len();
                     Ok((
@@ -187,32 +192,41 @@ impl MongoDatabase {
                     ))
                 }
                 InspectionReportKind::IndexUsage | InspectionReportKind::UnusedIndexes => {
-                    let names = db
-                        .list_collection_names()
-                        .await
-                        .map_err(|e| map_mongo_err("listCollections", e))?;
+                    let names = list_non_view_collections(&db).await?;
                     let mut all_docs = Vec::new();
                     for name in names {
-                        if name.starts_with("system.") {
-                            continue;
-                        }
-                        if let Ok(cursor) = db
+                        let cursor = db
                             .collection::<Document>(&name)
                             .aggregate([doc! { "$indexStats": {} }])
                             .await
-                            && let Ok(mut docs) = collect_cursor(cursor).await
-                        {
-                            for d in &mut docs {
-                                d.insert("collection", name.clone());
-                            }
-                            all_docs.extend(docs);
+                            .map_err(|e| map_mongo_err(&format!("$indexStats '{name}'"), e))?;
+                        let mut docs = collect_cursor(cursor).await?;
+                        for d in &mut docs {
+                            d.insert("collection", name.clone());
                         }
+                        all_docs.extend(docs);
+                    }
+                    let only_unused = matches!(kind, InspectionReportKind::UnusedIndexes);
+                    if only_unused {
+                        all_docs.retain(|d| {
+                            d.get_document("accesses")
+                                .ok()
+                                .and_then(|a| {
+                                    a.get_i64("ops")
+                                        .or_else(|_| a.get_i32("ops").map(i64::from))
+                                        .ok()
+                                })
+                                .unwrap_or(0)
+                                == 0
+                        });
                     }
                     let count = all_docs.len();
-                    Ok((
-                        format!("Index usage: {count} index(es)"),
-                        docs_to_query_result(&all_docs, None),
-                    ))
+                    let label = if only_unused {
+                        format!("Unused indexes: {count} index(es)")
+                    } else {
+                        format!("Index usage: {count} index(es)")
+                    };
+                    Ok((label, docs_to_query_result(&all_docs, None)))
                 }
                 InspectionReportKind::IdleInTransaction | InspectionReportKind::TableScanStats => {
                     let resp = db
@@ -233,4 +247,25 @@ impl MongoDatabase {
             duration_ms: started.elapsed().as_millis() as u64,
         })
     }
+}
+
+async fn list_non_view_collections(db: &mongodb::Database) -> DbResult<Vec<String>> {
+    let mut cursor = db
+        .list_collections()
+        .await
+        .map_err(|e| map_mongo_err("listCollections", e))?;
+    let mut names = Vec::new();
+    while cursor
+        .advance()
+        .await
+        .map_err(|e| map_mongo_err("listCollections cursor", e))?
+    {
+        let spec = cursor
+            .deserialize_current()
+            .map_err(|e| map_mongo_err("collection spec", e))?;
+        if !spec.name.starts_with("system.") && spec.collection_type != CollectionType::View {
+            names.push(spec.name);
+        }
+    }
+    Ok(names)
 }
