@@ -8,6 +8,7 @@ use crate::db::backend::BackendCapabilities;
 use crate::db::connections::ConnectionProfile;
 use crate::ui::components::connection_switcher::ConnectionSwitcher;
 use crate::ui::dialogs::connect_dialog::show_connect_dialog;
+use crate::ui::dialogs::mysql_dialog::show_mysql_connection_dialog;
 use crate::ui::dialogs::open_dialog::show_open_connection_dialog;
 use crate::ui::dialogs::postgres_dialog::show_postgres_connection_dialog;
 use crate::ui::dialogs::profile_dialog::show_sqlite_profile_dialog;
@@ -162,10 +163,52 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
         }
     };
 
+    let open_mysql_dialog = {
+        move |ctx: &ConnectionUiContext,
+              original_key: Option<String>,
+              initial_name: Option<String>,
+              initial_cfg,
+              initial_error: Option<String>| {
+            let ctx_save = ctx.clone();
+            let ctx_conn = ctx.clone();
+            let orig_for_save = original_key.clone();
+            let registry = ctx.state.driver_registry.clone();
+
+            show_mysql_connection_dialog(
+                &ctx.window,
+                initial_name.as_deref(),
+                initial_cfg,
+                initial_error.as_deref(),
+                registry,
+                move |custom_name, cfg| {
+                    ctx_save.save_profile(orig_for_save.as_deref(), custom_name, &cfg);
+                },
+                move |res| {
+                    let ctx_switch = ctx_conn.clone();
+                    confirm_if_in_transaction(
+                        &ctx_conn.window,
+                        &ctx_conn.state,
+                        &ctx_conn.status,
+                        move || {
+                            ctx_switch.activate_backend(
+                                res.custom_name.as_deref(),
+                                &res.config,
+                                res.backend,
+                            );
+                        },
+                    );
+                },
+            );
+        }
+    };
+
     let open_profile = {
         let open_pg = open_pg_dialog;
+        let open_mysql = open_mysql_dialog;
         move |ctx: &ConnectionUiContext, profile: &ConnectionProfile| {
-            if profile.driver == "postgres" {
+            if profile.driver == "postgres" || profile.driver == "mysql" {
+                let is_mysql = profile.driver == "mysql";
+                let driver_label = if is_mysql { "MySQL" } else { "PostgreSQL" };
                 let mut cfg = profile.to_connection_config();
                 let user = cfg.param("user").map(str::trim).unwrap_or("").to_string();
                 if !user.is_empty()
@@ -176,7 +219,9 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                     let ctx_switch = ctx.clone();
                     let profile_clone = profile.clone();
                     confirm_if_in_transaction(&ctx.window, &ctx.state, &ctx.status, move || {
-                        ctx_switch.status.set_text("Connecting to PostgreSQL…");
+                        ctx_switch
+                            .status
+                            .set_text(&format!("Connecting to {driver_label}…"));
                         let registry = ctx_switch.state.driver_registry.clone();
                         let cfg_thread = cfg.clone();
                         let (tx, rx) = std::sync::mpsc::channel();
@@ -198,13 +243,23 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                                 }
                                 Ok(Err(error)) => {
                                     ctx_done.status.set_text("Connection failed");
-                                    open_pg(
-                                        &ctx_done,
-                                        Some(profile_clone.key.clone()),
-                                        Some(profile_clone.name.clone()),
-                                        Some(profile_clone.to_connection_config()),
-                                        Some(error.to_string()),
-                                    );
+                                    if is_mysql {
+                                        open_mysql(
+                                            &ctx_done,
+                                            Some(profile_clone.key.clone()),
+                                            Some(profile_clone.name.clone()),
+                                            Some(profile_clone.to_connection_config()),
+                                            Some(error.to_string()),
+                                        );
+                                    } else {
+                                        open_pg(
+                                            &ctx_done,
+                                            Some(profile_clone.key.clone()),
+                                            Some(profile_clone.name.clone()),
+                                            Some(profile_clone.to_connection_config()),
+                                            Some(error.to_string()),
+                                        );
+                                    }
                                     gtk::glib::ControlFlow::Break
                                 }
                                 Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -220,13 +275,23 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                     return;
                 }
 
-                open_pg(
-                    ctx,
-                    Some(profile.key.clone()),
-                    Some(profile.name.clone()),
-                    Some(cfg),
-                    None,
-                );
+                if is_mysql {
+                    open_mysql(
+                        ctx,
+                        Some(profile.key.clone()),
+                        Some(profile.name.clone()),
+                        Some(cfg),
+                        None,
+                    );
+                } else {
+                    open_pg(
+                        ctx,
+                        Some(profile.key.clone()),
+                        Some(profile.name.clone()),
+                        Some(cfg),
+                        None,
+                    );
+                }
             } else {
                 ctx.open_sqlite_path(std::path::Path::new(&profile.path), false);
             }
@@ -242,9 +307,18 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
     {
         let ctx_for_edit = ctx.clone();
         let open_pg = open_pg_dialog;
+        let open_mysql = open_mysql_dialog;
         switcher.set_on_edit(move |profile| {
             if profile.driver == "postgres" {
                 open_pg(
+                    &ctx_for_edit,
+                    Some(profile.key.clone()),
+                    Some(profile.name.clone()),
+                    Some(profile.to_connection_config()),
+                    None,
+                );
+            } else if profile.driver == "mysql" {
+                open_mysql(
                     &ctx_for_edit,
                     Some(profile.key.clone()),
                     Some(profile.name.clone()),
@@ -332,6 +406,25 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                         },
                     );
                 },
+                {
+                    let ctx_mysql = ctx_for_connect.clone();
+                    move |res, save_conn| {
+                        let ctx_switch = ctx_mysql.clone();
+                        confirm_if_in_transaction(
+                            &ctx_mysql.window,
+                            &ctx_mysql.state,
+                            &ctx_mysql.status,
+                            move || {
+                                ctx_switch.activate_backend_with_save(
+                                    res.custom_name.as_deref(),
+                                    &res.config,
+                                    res.backend,
+                                    save_conn,
+                                );
+                            },
+                        );
+                    }
+                },
             );
         });
         window.add_action(&connect_action);
@@ -360,17 +453,28 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
 
     // Recover the previous database workspace if enabled in preferences and exited while connected.
     if state.preferences.borrow().restore_last_workspace {
-        let last_path = state
+        let last_key = state
             .editor_session
             .borrow()
             .as_ref()
             .and_then(|store| store.last_connection_key().ok().flatten());
-        if let Some(path_str) = last_path {
-            let path = std::path::Path::new(&path_str);
-            if path.is_file() {
-                ctx.open_sqlite_path(path, false);
-            } else if let Some(store) = state.editor_session.borrow().as_ref() {
-                let _ = store.set_last_connection_key(None);
+        if let Some(key_str) = last_key {
+            let saved_profile = state
+                .connections
+                .borrow()
+                .as_ref()
+                .and_then(|store| store.get_connection(&key_str).ok().flatten());
+            if let Some(profile) = saved_profile
+                && (profile.driver == "postgres" || profile.driver == "mysql")
+            {
+                open_profile(&ctx, &profile);
+            } else {
+                let path = std::path::Path::new(&key_str);
+                if path.is_file() {
+                    ctx.open_sqlite_path(path, false);
+                } else if let Some(store) = state.editor_session.borrow().as_ref() {
+                    let _ = store.set_last_connection_key(None);
+                }
             }
         }
     }

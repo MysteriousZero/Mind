@@ -76,7 +76,7 @@ fn find_quoted_token_at(
             }
             continue;
         }
-        if b == b'"' || (dialect == SqlDialect::Sqlite && b == b'`') {
+        if b == b'"' || (b == b'`' && matches!(dialect, SqlDialect::Sqlite | SqlDialect::MySql)) {
             let q = b;
             let start = i;
             i += 1;
@@ -125,7 +125,10 @@ fn extract_qualifier_before(dialect: SqlDialect, stmt: &str, token_start: usize)
     let before_dot = before[..before.len() - 1].trim_end();
     let last_ch = before_dot.chars().next_back()?;
 
-    if matches!(last_ch, '"' | '`' | ']') && (dialect == SqlDialect::Sqlite || last_ch == '"') {
+    if last_ch == '"'
+        || (last_ch == '`' && matches!(dialect, SqlDialect::Sqlite | SqlDialect::MySql))
+        || (last_ch == ']' && dialect == SqlDialect::Sqlite)
+    {
         let open_ch = if last_ch == ']' { '[' } else { last_ch };
         let open_idx = before_dot[..before_dot.len() - last_ch.len_utf8()].rfind(open_ch)?;
         return Some(strip_identifier_quotes(dialect, &before_dot[open_idx..]));
@@ -544,6 +547,20 @@ mod tests {
         assert_eq!(
             resolve_definition(SqlDialect::Sqlite, sql, comment_pos, Some(&schema)),
             None
+        );
+    }
+
+    #[test]
+    fn mysql_resolves_backtick_qualified_identifiers() {
+        let schema = sample_schema();
+        let sql = "SELECT `customers`.`email` FROM `customers`;";
+        let col_pos = sql.find("email").unwrap() + 1;
+        assert_eq!(
+            resolve_definition(SqlDialect::MySql, sql, col_pos, Some(&schema)),
+            Some(DefinitionTarget::Column {
+                table_name: "customers".to_string(),
+                column_name: "email".to_string(),
+            })
         );
     }
 }

@@ -1,3 +1,4 @@
+use super::dialect::SqlDialect;
 use crate::db::query::CellValue;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,16 +88,30 @@ fn is_sqlite_ident_byte(b: u8) -> bool {
 
 /// Scans a single SQL statement and returns unique bind parameter slots in order of appearance,
 /// using SQLite's 1-based indexing rules while ignoring comments, string literals, and quoted identifiers.
+#[cfg(test)]
 pub fn extract_statement_parameters(sql: &str) -> Vec<SqlParamSpec> {
+    extract_statement_parameters_for(SqlDialect::Sqlite, sql)
+}
+
+/// Dialect-aware parameter extraction (handles MySQL `#` comments, backslash escapes, and `@` variables).
+pub fn extract_statement_parameters_for(dialect: SqlDialect, sql: &str) -> Vec<SqlParamSpec> {
     let bytes = sql.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
     let mut next_index = 1usize;
     let mut anonymous_ordinal = 0usize;
     let mut specs: Vec<SqlParamSpec> = Vec::new();
+    let is_mysql = dialect == SqlDialect::MySql;
 
     while i < len {
         match bytes[i] {
+            // MySQL `# ... \n` line comment
+            b'#' if is_mysql => {
+                i += 1;
+                while i < len && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
             // Line comment: -- ... \n
             b'-' if i + 1 < len && bytes[i + 1] == b'-' => {
                 i += 2;
@@ -114,8 +129,13 @@ pub fn extract_statement_parameters(sql: &str) -> Vec<SqlParamSpec> {
             }
             // Single/double/backtick quoted literals & identifiers
             quote @ (b'\'' | b'"' | b'`') => {
+                let allow_backslash = is_mysql && quote != b'`';
                 i += 1;
                 while i < len {
+                    if allow_backslash && bytes[i] == b'\\' && i + 1 < len {
+                        i += 2;
+                        continue;
+                    }
                     if bytes[i] == quote {
                         i += 1;
                         if i < len && bytes[i] == quote {
@@ -246,8 +266,18 @@ pub fn extract_statement_parameters(sql: &str) -> Vec<SqlParamSpec> {
                     }
                 }
             }
-            // Named `:name`, `@name`
+            // Named `:name`, `@name` (skip MySQL `@user_var` / `@@sys_var` variables)
             b':' | b'@' => {
+                if bytes[i] == b'@' && is_mysql {
+                    i += 1;
+                    if i < len && bytes[i] == b'@' {
+                        i += 1;
+                    }
+                    while i < len && is_sqlite_ident_byte(bytes[i]) {
+                        i += 1;
+                    }
+                    continue;
+                }
                 // Skip PostgreSQL `::type` casts.
                 if bytes[i] == b':' && i + 1 < len && bytes[i + 1] == b':' {
                     i += 2;
@@ -423,5 +453,14 @@ mod tests {
                 CellValue::Text("x".into()),
             ]
         );
+    }
+
+    #[test]
+    fn mysql_ignores_hash_comments_backslash_escapes_and_user_variables() {
+        let sql = "SELECT @user_var, @@version, 'don\\'t ?' FROM t # ignore ?\nWHERE id = ?;";
+        let params = extract_statement_parameters_for(SqlDialect::MySql, sql);
+        assert_eq!(params.len(), 1);
+        assert_eq!(params[0].kind, ParamKind::Anonymous);
+        assert_eq!(params[0].index, 1);
     }
 }

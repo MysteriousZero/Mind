@@ -6,6 +6,7 @@ pub enum SqlDialect {
     #[default]
     Sqlite,
     PostgreSql,
+    MySql,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -37,6 +38,7 @@ impl SqlDialect {
     pub fn from_driver_id(driver_id: &str) -> Self {
         match driver_id {
             "postgres" => Self::PostgreSql,
+            "mysql" => Self::MySql,
             _ => Self::Sqlite,
         }
     }
@@ -57,11 +59,13 @@ mod tests {
             SqlDialect::from_driver_id("postgres"),
             SqlDialect::PostgreSql
         );
+        assert_eq!(SqlDialect::from_driver_id("mysql"), SqlDialect::MySql);
         assert_eq!(SqlDialect::from_driver_id("unknown"), SqlDialect::Sqlite);
         assert_eq!(SqlDialect::Sqlite.config().dialect, SqlDialect::Sqlite);
         assert_eq!(
             SqlDialect::PostgreSql.config().dialect,
             SqlDialect::PostgreSql
         );
+        assert_eq!(SqlDialect::MySql.config().dialect, SqlDialect::MySql);
     }
 }

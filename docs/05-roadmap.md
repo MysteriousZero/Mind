@@ -33,7 +33,8 @@
 
 ## Upcoming Engines & Planned Work
 
-- [ ] **MySQL / MariaDB** driver backend and SQL dialect support
+- [x] **MySQL** driver backend, TLS, keyring, admin/maintenance actions, CSV import, and SQL dialect support
+- [ ] **MariaDB** dedicated driver branding/dialect polish
 - [ ] **DuckDB** local analytics backend support
 - [ ] **MongoDB** & **Redis** inspection backends (matching upcoming tabs in `Connect`)
 - [ ] SSH tunnel support for remote network database servers
