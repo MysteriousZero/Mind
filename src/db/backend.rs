@@ -158,6 +158,9 @@ impl ConnectionConfig {
         if let Some(path) = self.param("path") {
             return path.to_string();
         }
+        if let Some(uri) = self.param("uri").map(str::trim).filter(|s| !s.is_empty()) {
+            return sanitize_uri_credentials(uri);
+        }
         let host = self.param("host").unwrap_or("localhost");
         let port = self.param("port").unwrap_or("");
         let database = self.param("database").unwrap_or("");
@@ -179,6 +182,28 @@ impl ConnectionConfig {
             return db.to_string();
         }
         self.connection_key()
+    }
+}
+
+/// Strips any embedded password from a `scheme://user:password@host...` URI.
+pub fn sanitize_uri_credentials(uri: &str) -> String {
+    let Some((scheme, rest)) = uri.split_once("://") else {
+        return uri.to_string();
+    };
+    let authority_end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let tail = &rest[authority_end..];
+    let Some((userinfo, host_part)) = authority.rsplit_once('@') else {
+        return uri.to_string();
+    };
+    if let Some((user, _pass)) = userinfo.split_once(':') {
+        if user.is_empty() {
+            format!("{scheme}://{host_part}{tail}")
+        } else {
+            format!("{scheme}://{user}@{host_part}{tail}")
+        }
+    } else {
+        uri.to_string()
     }
 }
 

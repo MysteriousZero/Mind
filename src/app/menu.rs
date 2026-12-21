@@ -145,6 +145,12 @@ pub fn build_menu_model() -> gio::Menu {
 
     let admin_section = gio::Menu::new();
     append_icon_submenu(&admin_section, "Administration", &admin_menu, "activity");
+    append_icon_item(
+        &admin_section,
+        "MongoDB Collections & Indexes…",
+        "win.mongo-manage",
+        "table",
+    );
     database_menu.append_section(None, &admin_section);
 
     let data_section = gio::Menu::new();

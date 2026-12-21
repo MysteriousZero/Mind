@@ -4,6 +4,7 @@ use crate::services::sql::dialect::SqlDialect;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{TextWindowType, gdk};
+use sourceview5::prelude::BufferExt;
 use sourceview5::{Buffer, View};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -126,6 +127,24 @@ impl DiagnosticsController {
             .buffer
             .text(&self.buffer.start_iter(), &self.buffer.end_iter(), false)
             .to_string();
+        let is_mql = self
+            .buffer
+            .language()
+            .is_some_and(|lang| lang.id() != "sql");
+        if is_mql {
+            use crate::services::mql::{BuiltinMqlLanguageProvider, MqlLanguageProvider};
+            let mql_diags: Vec<SqlDiagnostic> = BuiltinMqlLanguageProvider
+                .validate(&full_sql)
+                .into_iter()
+                .map(|d| diagnostics::build_sqlite_diagnostic(&full_sql, d.offset, 0, &d.message))
+                .collect();
+            apply_diagnostics_to_buffer(&self.buffer, &full_sql, &mql_diags);
+            *self.diagnostics.borrow_mut() = mql_diags.clone();
+            if (self.is_active)(&self.buffer) {
+                emit_cursor_diagnostic(&self.buffer, &mql_diags, &self.on_cursor_diagnostic);
+            }
+            return;
+        }
         let report = diagnostics::analyze_sql(self.dialect.get(), &full_sql);
 
         apply_diagnostics_to_buffer(&self.buffer, &full_sql, &report.diagnostics);

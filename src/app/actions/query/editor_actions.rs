@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use super::refresh_history_views;
 use crate::app::state::AppState;
+use crate::services::mql::{BuiltinMqlLanguageProvider, MqlLanguageProvider};
 use crate::services::sql::formatter::format_sql;
 use crate::ui::dialogs::save_query_dialog::show_save_query_dialog;
 use crate::ui::panels::editor::EditorPanel;
@@ -64,7 +65,11 @@ pub(super) fn install_editor_actions(
                 return;
             }
 
-            let formatted = format_sql(editor_for_action.dialect(), &raw);
+            let formatted = if editor_for_action.is_mql() {
+                BuiltinMqlLanguageProvider.format(&raw)
+            } else {
+                format_sql(editor_for_action.dialect(), &raw)
+            };
             if formatted == raw.as_str() {
                 status_for_action.set_text("SQL is already formatted");
                 return;

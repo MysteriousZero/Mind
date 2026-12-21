@@ -101,7 +101,11 @@ impl MongoForm {
         let initial_ssl = initial
             .and_then(|c| c.param("sslmode"))
             .and_then(|s| MongoTlsMode::parse(s).ok())
-            .unwrap_or_default();
+            .unwrap_or_else(|| {
+                initial
+                    .map(MongoTlsMode::default_for_config)
+                    .unwrap_or(MongoTlsMode::Disable)
+            });
         let ssl_labels: Vec<&str> = MongoTlsMode::ALL.iter().map(|m| m.label()).collect();
         let ssl_dropdown =
             DropDown::new(Some(StringList::new(&ssl_labels)), None::<gtk::Expression>);
@@ -153,14 +157,24 @@ impl MongoForm {
         pw_row.append(&remember_check);
         pw_row.append(&forget_btn);
 
+        let insecure_warning = gtk::Label::new(Some(
+            "Warning: Certificate verification is disabled. Only use this for local/testing servers.",
+        ));
+        insecure_warning.add_css_class("error-label");
+        insecure_warning.set_xalign(0.0);
+        insecure_warning.set_wrap(true);
+
         let sync_tls = Rc::new({
             let ssl_dropdown = ssl_dropdown.clone();
             let ca_entry = ca_entry.clone();
             let ca_browse_btn = ca_browse_btn.clone();
+            let insecure_warning = insecure_warning.clone();
             move || {
-                let enabled = MongoTlsMode::from_index(ssl_dropdown.selected()).uses_root_cert();
+                let mode = MongoTlsMode::from_index(ssl_dropdown.selected());
+                let enabled = mode.uses_root_cert();
                 ca_entry.set_sensitive(enabled);
                 ca_browse_btn.set_sensitive(enabled);
+                insecure_warning.set_visible(mode.is_insecure());
             }
         });
         sync_tls();
@@ -184,6 +198,7 @@ impl MongoForm {
         );
 
         widget.append(&grid);
+        widget.append(&insecure_warning);
         widget.append(&pw_row);
 
         Self {

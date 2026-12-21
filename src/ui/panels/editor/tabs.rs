@@ -1,6 +1,8 @@
 use super::EditorPanel;
 use super::session::compute_is_dirty;
-use super::view_config::{apply_view_preferences, create_sql_buffer, create_sql_view};
+use super::view_config::{
+    apply_view_preferences, create_sql_buffer, create_sql_view, set_buffer_language,
+};
 use crate::ui::components::icon;
 use crate::ui::components::sql_completion_popup::{self, CompletionPopupHandle};
 use crate::ui::components::sql_diagnostics_controller::DiagnosticsController;
@@ -116,6 +118,9 @@ impl EditorPanel {
         let tab_number = self.next_tab_number();
 
         let buffer = create_sql_buffer(&self.editor_scheme.borrow());
+        if self.is_mql.get() {
+            set_buffer_language(&buffer, true);
+        }
         let view = create_sql_view(&buffer);
         apply_view_preferences(&view, &self.preferences.borrow());
         let completion_popup =

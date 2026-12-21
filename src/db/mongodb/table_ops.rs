@@ -1,5 +1,5 @@
 use super::bson_conv::{
-    bson_to_cell, cell_to_bson, docs_to_query_result, infer_bson_type, parse_json_doc,
+    bson_to_cell, cell_to_bson, cell_to_typed_bson, docs_to_query_result, infer_bson_type,
 };
 use super::connection::MongoDatabase;
 use super::uri::{collect_cursor, map_mongo_err};
@@ -19,7 +19,23 @@ impl MongoDatabase {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                Some(raw) => parse_json_doc(raw)?,
+                Some(raw) => {
+                    let val: serde_json::Value =
+                        serde_json::from_str(raw).map_err(|e| DbError::SqlInput {
+                            message: format!("Invalid MongoDB filter JSON: {e}"),
+                            offset: None,
+                        })?;
+                    let bson = Bson::try_from(val).map_err(|e| DbError::SqlInput {
+                        message: format!("Invalid MongoDB filter BSON: {e}"),
+                        offset: None,
+                    })?;
+                    bson.as_document()
+                        .cloned()
+                        .ok_or_else(|| DbError::SqlInput {
+                            message: "Filter must be a JSON object `{ ... }`.".into(),
+                            offset: None,
+                        })?
+                }
                 None => Document::new(),
             };
 
@@ -108,12 +124,21 @@ impl MongoDatabase {
                 "MongoDB `_id` is immutable and cannot be edited in-place.".into(),
             ));
         }
-        let bson_val = cell_to_bson(new_value, false)?;
-        let filter = doc! { "_id": id_bson.clone() };
-        let update = doc! { "$set": { column_name: bson_val } };
+        let filter = doc! { "_id": id_bson };
 
         self.runtime.block_on(async {
             let coll = self.db().collection::<Document>(table_name);
+            let existing_doc = coll
+                .find_one(filter.clone())
+                .await
+                .map_err(|e| map_mongo_err("findOne", e))?
+                .ok_or_else(|| {
+                    DbError::InvalidOperation("Target document no longer exists.".into())
+                })?;
+
+            let bson_val = cell_to_typed_bson(new_value, existing_doc.get(column_name))?;
+            let update = doc! { "$set": { column_name: bson_val } };
+
             let res = coll
                 .update_one(filter.clone(), update)
                 .await

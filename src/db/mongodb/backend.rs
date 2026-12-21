@@ -1,12 +1,13 @@
 use super::connection::MongoDatabase;
 use crate::db::backend::{
-    BackendCapabilities, CancelToken, ConnectionConfig, CsvImportReport, CsvImportRequest,
-    DatabaseBackend, InspectionOutcome, InspectionReportKind, MaintenanceOperation,
-    MaintenanceReport,
+    BackendCapabilities, BackupReport, CancelToken, ConnectionConfig, CsvImportReport,
+    CsvImportRequest, DatabaseBackend, InspectionOutcome, InspectionReportKind,
+    MaintenanceOperation, MaintenanceReport, RestoreReport,
 };
 use crate::db::error::DbResult;
 use crate::db::query::{CellValue, ExplainPlanRow, QueryResult, RowLocator, TablePage, TableQuery};
 use crate::db::schema::SchemaSnapshot;
+use std::path::Path;
 
 struct NoopCancel;
 
@@ -33,14 +34,14 @@ impl DatabaseBackend for MongoBackend {
 
     fn capabilities(&self) -> BackendCapabilities {
         BackendCapabilities {
-            transactions: false,
+            transactions: true,
             explain_plan: true,
             integrity_check: false,
             foreign_key_check: false,
-            backup_restore: false,
+            backup_restore: true,
             csv_import: true,
             query_cancellation: false,
-            maintenance: true,
+            maintenance: false,
             materialized_views: false,
             relation_sizes: true,
             activity_monitoring: true,
@@ -88,6 +89,30 @@ impl DatabaseBackend for MongoBackend {
 
     fn delete_table_row(&self, table_name: &str, locator: &RowLocator) -> DbResult<()> {
         self.db.delete_table_row(table_name, locator)
+    }
+
+    fn in_transaction(&self) -> bool {
+        self.db.in_transaction()
+    }
+
+    fn begin_transaction(&self) -> DbResult<()> {
+        self.db.begin_transaction()
+    }
+
+    fn commit_transaction(&self) -> DbResult<()> {
+        self.db.commit_transaction()
+    }
+
+    fn rollback_transaction(&self) -> DbResult<()> {
+        self.db.rollback_transaction()
+    }
+
+    fn backup_to(&self, dest_path: &Path) -> DbResult<BackupReport> {
+        self.db.backup_to(dest_path)
+    }
+
+    fn restore_from(&mut self, source_path: &Path) -> DbResult<RestoreReport> {
+        self.db.restore_from(source_path)
     }
 
     fn import_csv(&self, request: &CsvImportRequest) -> DbResult<CsvImportReport> {

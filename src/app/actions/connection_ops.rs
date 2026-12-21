@@ -6,7 +6,6 @@ use crate::app::state::AppState;
 use crate::db::backend::{ConnectionConfig, DatabaseBackend};
 use crate::db::connections::ConnectionProfile;
 use crate::services::query_service::DbSession;
-use crate::services::sql::dialect::SqlDialect;
 use crate::ui::components::status_bar::TransactionControls;
 use crate::ui::panels::editor::EditorPanel;
 use crate::ui::panels::results::ResultsPanel;
@@ -208,8 +207,7 @@ impl ConnectionUiContext {
 
         self.results_panel.clear();
         self.editor_panel.set_schema(None);
-        self.editor_panel
-            .set_dialect(SqlDialect::from_driver_id(backend.driver_id()));
+        self.editor_panel.set_driver_id(backend.driver_id());
 
         let driver_label = match backend.driver_id() {
             "postgres" => "PostgreSQL database connected",
@@ -315,7 +313,7 @@ impl ConnectionUiContext {
         self.state.busy.set(false);
         self.editor_panel.set_connected(false);
         self.editor_panel.set_schema(None);
-        self.editor_panel.set_dialect(SqlDialect::default());
+        self.editor_panel.set_driver_id("sqlite");
         self.editor_panel.close_all_tabs();
         self.schema_panel.clear();
         self.results_panel.clear();

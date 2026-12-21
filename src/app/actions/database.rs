@@ -9,6 +9,7 @@ use crate::db::connections::ConnectionProfile;
 use crate::ui::components::connection_switcher::ConnectionSwitcher;
 use crate::ui::dialogs::connect_dialog::show_connect_dialog;
 use crate::ui::dialogs::mongo_dialog::show_mongo_connection_dialog;
+use crate::ui::dialogs::mongo_manage_dialog::show_mongo_manage_dialog;
 use crate::ui::dialogs::mysql_dialog::show_mysql_connection_dialog;
 use crate::ui::dialogs::open_dialog::show_open_connection_dialog;
 use crate::ui::dialogs::postgres_dialog::show_postgres_connection_dialog;
@@ -92,6 +93,7 @@ pub fn sync_execution_actions(
     set_enabled("db-backup", connected && cap.backup_restore && !running);
     set_enabled("db-restore", connected && cap.backup_restore && !running);
     set_enabled("db-import-csv", connected && cap.csv_import && !running);
+    set_enabled("mongo-manage", connected && !running);
     set_enabled("run-query", connected && !running && has_tabs);
     set_enabled("run-all-queries", connected && !running && has_tabs);
     set_enabled(
@@ -552,6 +554,82 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
             );
         });
         window.add_action(&close_action);
+    }
+
+    // MongoDB collection & index management.
+    {
+        let mongo_manage_action = gio::SimpleAction::new("mongo-manage", None);
+        mongo_manage_action.set_enabled(false);
+        let win_m = window.clone();
+        let state_m = state.clone();
+        let status_m = actions_ctx.status.clone();
+        let schema_m = actions_ctx.schema_panel.clone();
+        let editor_m = editor_panel.clone();
+        let results_m = actions_ctx.results_panel.clone();
+        mongo_manage_action.connect_activate(move |_, _| {
+            let is_mongo = state_m
+                .session
+                .borrow()
+                .as_ref()
+                .is_some_and(|s| s.driver_id() == "mongodb");
+            if !is_mongo {
+                status_m.set_text("Connect to a MongoDB database to manage collections.");
+                return;
+            }
+            let win_run = win_m.clone();
+            let state_run = state_m.clone();
+            let status_run = status_m.clone();
+            let schema_run = schema_m.clone();
+            let editor_run = editor_m.clone();
+            let results_run = results_m.clone();
+            show_mongo_manage_dialog(&win_m, move |cmd| {
+                let session_borrow = state_run.session.borrow();
+                let Some(session) = session_borrow.as_ref() else {
+                    return;
+                };
+                state_run.busy.set(true);
+                sync_execution_actions(
+                    &win_run,
+                    Some(session.capabilities()),
+                    true,
+                    state_run.has_tabs.get(),
+                );
+                status_run.set_text("Running MongoDB management command…");
+
+                let win_done = win_run.clone();
+                let state_done = state_run.clone();
+                let status_done = status_run.clone();
+                let schema_done = schema_run.clone();
+                let editor_done = editor_run.clone();
+                let results_done = results_run.clone();
+                session.execute_single(cmd, move |outcome| {
+                    state_done.busy.set(false);
+                    let caps = state_done
+                        .session
+                        .borrow()
+                        .as_ref()
+                        .map(|s| s.capabilities());
+                    sync_execution_actions(&win_done, caps, false, state_done.has_tabs.get());
+                    match outcome {
+                        Ok(res) => {
+                            results_done.show_query_result(
+                                &res.result,
+                                "MongoDB management operation completed",
+                            );
+                            if let Ok(snapshot) = res.schema {
+                                schema_done.refresh(&snapshot);
+                                editor_done.set_schema(Some(&snapshot));
+                            }
+                            status_done.set_text("MongoDB management operation completed");
+                        }
+                        Err(err) => {
+                            status_done.set_text(&format!("MongoDB operation failed: {err}"));
+                        }
+                    }
+                });
+            });
+        });
+        window.add_action(&mongo_manage_action);
     }
 
     ctx.refresh_connections();

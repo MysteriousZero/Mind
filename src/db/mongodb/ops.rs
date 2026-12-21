@@ -85,59 +85,21 @@ impl MongoDatabase {
     }
 
     pub fn run_maintenance(&self, op: &MaintenanceOperation) -> DbResult<MaintenanceReport> {
-        let started = Instant::now();
-        let db = self.db();
-
-        let target_colls: Vec<String> = match op {
-            MaintenanceOperation::RefreshMaterializedView { .. } => {
-                return Err(DbError::UnsupportedOperation(
-                    "MongoDB does not support materialized views.".into(),
-                ));
+        let msg = match op {
+            MaintenanceOperation::Analyze { .. } => {
+                "SQL ANALYZE is not applicable to MongoDB. Use `db.<collection>.validate()` or collection stats inspection instead."
             }
-            MaintenanceOperation::Analyze { target }
-            | MaintenanceOperation::Vacuum { target }
-            | MaintenanceOperation::VacuumAnalyze { target }
-            | MaintenanceOperation::Reindex { target, .. } => {
-                if let Some(t) = target.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                    vec![t.to_string()]
-                } else {
-                    self.runtime.block_on(async {
-                        db.list_collection_names()
-                            .await
-                            .map_err(|e| map_mongo_err("listCollections", e))
-                    })?
-                }
-            }
-        };
-
-        if target_colls.is_empty() {
-            return Err(DbError::InvalidOperation(
-                "No collections found in the active database.".into(),
-            ));
-        }
-
-        let cmd_name = match op {
-            MaintenanceOperation::Analyze { .. } => "validate",
             MaintenanceOperation::Vacuum { .. } | MaintenanceOperation::VacuumAnalyze { .. } => {
-                "compact"
+                "SQL VACUUM is not applicable to MongoDB. Use explicit `compact` in the command editor if storage reclamation is required."
             }
-            MaintenanceOperation::Reindex { .. } => "reIndex",
-            MaintenanceOperation::RefreshMaterializedView { .. } => unreachable!(),
+            MaintenanceOperation::Reindex { .. } => {
+                "Generic SQL REINDEX is disabled for MongoDB due to replica-set and version restrictions. Use explicit index management instead."
+            }
+            MaintenanceOperation::RefreshMaterializedView { .. } => {
+                "MongoDB does not support SQL materialized views."
+            }
         };
-
-        self.runtime.block_on(async {
-            for coll in &target_colls {
-                db.run_command(doc! { cmd_name: coll })
-                    .await
-                    .map_err(|e| map_mongo_err(cmd_name, e))?;
-            }
-            Ok::<(), DbError>(())
-        })?;
-
-        Ok(MaintenanceReport {
-            sql_executed: format!("{cmd_name} on {}", target_colls.join(", ")),
-            duration_ms: started.elapsed().as_millis() as u64,
-        })
+        Err(DbError::UnsupportedOperation(msg.into()))
     }
 
     pub fn inspect_stats(&self, kind: InspectionReportKind) -> DbResult<InspectionOutcome> {
