@@ -1,9 +1,9 @@
 use super::connection::PostgresDatabase;
 use super::tls::PostgresTlsConfig;
 use crate::db::backend::{
-    BackendCapabilities, CancelToken, ConnectionConfig, CsvImportReport, CsvImportRequest,
-    DatabaseBackend, InspectionOutcome, InspectionReportKind, MaintenanceOperation,
-    MaintenanceReport,
+    BackendCapabilities, BackupReport, CancelToken, ConnectionConfig, CsvImportReport,
+    CsvImportRequest, DatabaseBackend, InspectionOutcome, InspectionReportKind,
+    MaintenanceOperation, MaintenanceReport, RestoreReport,
 };
 use crate::db::error::DbResult;
 use crate::db::query::{
@@ -11,6 +11,7 @@ use crate::db::query::{
 };
 use crate::db::schema::SchemaSnapshot;
 use postgres::{CancelToken as PgCancelToken, NoTls};
+use std::path::Path;
 
 struct PostgresCancelHandle(PgCancelToken, PostgresTlsConfig);
 
@@ -47,7 +48,7 @@ impl DatabaseBackend for PostgresBackend {
             explain_plan: true,
             integrity_check: false,
             foreign_key_check: false,
-            backup_restore: false,
+            backup_restore: true,
             csv_import: true,
             query_cancellation: true,
             maintenance: true,
@@ -131,5 +132,13 @@ impl DatabaseBackend for PostgresBackend {
 
     fn inspect_stats(&self, kind: InspectionReportKind) -> DbResult<InspectionOutcome> {
         self.db.inspect_stats(kind)
+    }
+
+    fn backup_to(&self, dest_path: &Path) -> DbResult<BackupReport> {
+        self.db.backup_to(dest_path)
+    }
+
+    fn restore_from(&mut self, source_path: &Path) -> DbResult<RestoreReport> {
+        self.db.restore_from(source_path)
     }
 }

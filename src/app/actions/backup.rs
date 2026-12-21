@@ -39,12 +39,48 @@ fn mongo_archive_file_filter() -> (gio::ListStore, FileFilter) {
     (filters, archive)
 }
 
+fn file_filter_for_driver(driver_id: &str) -> (gio::ListStore, FileFilter) {
+    match driver_id {
+        "mongodb" => mongo_archive_file_filter(),
+        "postgres" => {
+            let dump = FileFilter::new();
+            dump.set_name(Some("PostgreSQL custom dumps (*.dump, *.backup)"));
+            dump.add_pattern("*.dump");
+            dump.add_pattern("*.backup");
+
+            let all = FileFilter::new();
+            all.set_name(Some("All files"));
+            all.add_pattern("*");
+
+            let filters = gio::ListStore::new::<FileFilter>();
+            filters.append(&dump);
+            filters.append(&all);
+            (filters, dump)
+        }
+        "mysql" => {
+            let sql = FileFilter::new();
+            sql.set_name(Some("MySQL SQL dumps (*.sql)"));
+            sql.add_pattern("*.sql");
+
+            let all = FileFilter::new();
+            all.set_name(Some("All files"));
+            all.add_pattern("*");
+
+            let filters = gio::ListStore::new::<FileFilter>();
+            filters.append(&sql);
+            filters.append(&all);
+            (filters, sql)
+        }
+        _ => sqlite_file_filter(),
+    }
+}
+
 fn restore_confirmation_copy(
-    is_mongo: bool,
+    driver_id: &str,
     target_name: &str,
     source_name: &str,
 ) -> (&'static str, String) {
-    if is_mongo {
+    if driver_id == "mongodb" {
         (
             "Restore MongoDB collections from backup?",
             format!(
@@ -99,6 +135,51 @@ pub fn suggested_backup_filename(connection_key: Option<&str>) -> String {
     format!("{stem}-backup.db")
 }
 
+pub fn suggested_backup_filename_for_driver(
+    driver_id: &str,
+    connection_key: Option<&str>,
+) -> String {
+    if driver_id == "sqlite" {
+        return suggested_backup_filename(connection_key);
+    }
+    let stem = connection_key
+        .and_then(|k| k.split('|').next())
+        .and_then(|k| k.split('?').next())
+        .and_then(|k| k.rsplit('/').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.contains(':'))
+        .unwrap_or(driver_id);
+    let ext = default_backup_extension(driver_id);
+    format!("{stem}-backup.{ext}")
+}
+
+fn backup_dialog_title(driver_id: &str) -> &'static str {
+    match driver_id {
+        "mongodb" => "Backup MongoDB Database",
+        "postgres" => "Backup PostgreSQL Database",
+        "mysql" => "Backup MySQL Database",
+        _ => "Backup SQLite Database",
+    }
+}
+
+fn restore_dialog_title(driver_id: &str) -> &'static str {
+    match driver_id {
+        "mongodb" => "Restore MongoDB Database",
+        "postgres" => "Restore PostgreSQL Database",
+        "mysql" => "Restore MySQL Database",
+        _ => "Restore SQLite Database",
+    }
+}
+
+fn default_backup_extension(driver_id: &str) -> &'static str {
+    match driver_id {
+        "mongodb" => "archive.gz",
+        "postgres" => "dump",
+        "mysql" => "sql",
+        _ => "db",
+    }
+}
+
 fn active_db_display_name(state: &AppState) -> String {
     state
         .connection_key
@@ -139,16 +220,24 @@ fn install_backup_action(
         let results_open = results.clone();
 
         confirm_if_in_transaction(&win, &state, &status, move || {
+            let driver_id = state_open
+                .session
+                .borrow()
+                .as_ref()
+                .map(|s| s.driver_id().to_string())
+                .unwrap_or_else(|| "sqlite".to_string());
             let dialog = FileDialog::new();
-            dialog.set_title("Backup SQLite Database");
+            dialog.set_title(backup_dialog_title(&driver_id));
             dialog.set_accept_label(Some("Backup"));
             dialog.set_modal(true);
 
-            let (filters, filter) = sqlite_file_filter();
+            let (filters, filter) = file_filter_for_driver(&driver_id);
             dialog.set_filters(Some(&filters));
             dialog.set_default_filter(Some(&filter));
-            let suggested =
-                suggested_backup_filename(state_open.connection_key.borrow().as_deref());
+            let suggested = suggested_backup_filename_for_driver(
+                &driver_id,
+                state_open.connection_key.borrow().as_deref(),
+            );
             dialog.set_initial_name(Some(&suggested));
 
             let win_save = win_open.clone();
@@ -176,7 +265,7 @@ fn install_backup_action(
                     return;
                 };
                 if dest_path.extension().is_none() {
-                    dest_path.set_extension("db");
+                    dest_path.set_extension(default_backup_extension(&driver_id));
                 }
 
                 if state_save.busy.get() {
@@ -284,25 +373,18 @@ fn install_restore_action(
         let schema_open = schema.clone();
 
         confirm_if_in_transaction(&win, &state, &status, move || {
-            let is_mongo = state_open
+            let driver_id = state_open
                 .session
                 .borrow()
                 .as_ref()
-                .is_some_and(|s| s.driver_id() == "mongodb");
+                .map(|s| s.driver_id().to_string())
+                .unwrap_or_else(|| "sqlite".to_string());
             let dialog = FileDialog::new();
-            dialog.set_title(if is_mongo {
-                "Restore MongoDB Database"
-            } else {
-                "Restore SQLite Database"
-            });
+            dialog.set_title(restore_dialog_title(&driver_id));
             dialog.set_accept_label(Some("Choose Backup"));
             dialog.set_modal(true);
 
-            let (filters, filter) = if is_mongo {
-                mongo_archive_file_filter()
-            } else {
-                sqlite_file_filter()
-            };
+            let (filters, filter) = file_filter_for_driver(&driver_id);
             dialog.set_filters(Some(&filters));
             dialog.set_default_filter(Some(&filter));
 
@@ -339,7 +421,7 @@ fn install_restore_action(
                     .unwrap_or("selected file");
                 let target_name = active_db_display_name(&state_pick);
                 let (confirm_msg, confirm_detail) =
-                    restore_confirmation_copy(is_mongo, &target_name, source_name);
+                    restore_confirmation_copy(&driver_id, &target_name, source_name);
 
                 let confirm = AlertDialog::builder()
                     .modal(true)
@@ -480,5 +562,24 @@ mod tests {
             "library-backup.db"
         );
         assert_eq!(suggested_backup_filename(None), "database-backup.db");
+    }
+
+    #[test]
+    fn derives_mongo_backup_filename_title_and_extension() {
+        assert_eq!(backup_dialog_title("mongodb"), "Backup MongoDB Database");
+        assert_eq!(backup_dialog_title("sqlite"), "Backup SQLite Database");
+        assert_eq!(default_backup_extension("mongodb"), "archive.gz");
+        assert_eq!(default_backup_extension("sqlite"), "db");
+        assert_eq!(
+            suggested_backup_filename_for_driver(
+                "mongodb",
+                Some("mongodb://alice@localhost:27017/appdb?tls=false|db=appdb")
+            ),
+            "appdb-backup.archive.gz"
+        );
+        assert_eq!(
+            suggested_backup_filename_for_driver("mongodb", Some("mongodb://localhost:27017")),
+            "mongodb-backup.archive.gz"
+        );
     }
 }

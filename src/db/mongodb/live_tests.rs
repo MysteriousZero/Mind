@@ -68,7 +68,7 @@ fn live_mongodb_end_to_end_suite() {
     let cfg = target.config();
 
     let registry = DriverRegistry::with_builtin_drivers();
-    let backend = registry.connect(cfg).expect("connect live mongodb");
+    let mut backend = registry.connect(cfg).expect("connect live mongodb");
     assert_eq!(backend.driver_id(), "mongodb");
 
     // Non-empty SQL bind params must be explicitly rejected.
@@ -307,5 +307,96 @@ fn live_mongodb_end_to_end_suite() {
             .delete_table_row("mind_test_items", &loc)
             .expect("delete doc");
     }
+
+    // Backup & restore round-trip when MongoDB Database Tools are installed.
+    if std::process::Command::new("mongodump")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+        && std::process::Command::new("mongorestore")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    {
+        let backup_path = std::env::temp_dir().join("mind_live_mongo_backup.archive.gz");
+        let _ = std::fs::remove_file(&backup_path);
+        let report = backend.backup_to(&backup_path).expect("mongodump backup");
+        assert!(report.bytes > 0);
+        backend
+            .execute_with_params("db.mind_test_items.drop()", &[])
+            .expect("drop before restore");
+        backend
+            .restore_from(&backup_path)
+            .expect("mongorestore restore");
+        let restored = backend
+            .execute_with_params("db.mind_test_items.countDocuments({})", &[])
+            .expect("count after restore");
+        assert_ne!(restored.rows[0][0], CellValue::Integer(0));
+        let _ = std::fs::remove_file(&backup_path);
+    }
+
     let _ = backend.execute_with_params("db.mind_test_items.drop()", &[]);
+
+    // On standalone servers, begin_transaction() must fail cleanly without leaving in_transaction() true.
+    if let Err(err) = backend.begin_transaction() {
+        assert!(!backend.in_transaction());
+        let msg = err.to_string();
+        assert!(
+            msg.contains("replica set") || msg.contains("transaction"),
+            "unexpected transaction error on standalone: {msg}"
+        );
+    } else {
+        let _ = backend.rollback_transaction();
+    }
+}
+
+#[test]
+fn live_mongodb_replica_set_transactions_suite() {
+    let Ok(uri) = std::env::var("MIND_TEST_MONGODB_RS_URL") else {
+        return;
+    };
+    let trimmed = uri.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    let cfg = ConnectionConfig::new("mongodb").with_param("uri", trimmed);
+    let registry = DriverRegistry::with_builtin_drivers();
+    let backend = registry.connect(&cfg).expect("connect mongodb replica set");
+
+    let _ = backend.execute_with_params("db.mind_tx_items.drop()", &[]);
+    backend
+        .execute_with_params("db.createCollection(\"mind_tx_items\")", &[])
+        .expect("create tx collection");
+
+    backend.begin_transaction().expect("begin tx");
+    assert!(backend.in_transaction());
+    backend
+        .insert_table_row(
+            "mind_tx_items",
+            &[("name".into(), CellValue::Text("rb".into()))],
+        )
+        .expect("insert in tx");
+    backend.rollback_transaction().expect("rollback tx");
+    assert!(!backend.in_transaction());
+
+    let after_rb = backend
+        .execute_with_params("db.mind_tx_items.countDocuments({})", &[])
+        .expect("count after rollback");
+    assert_eq!(after_rb.rows[0][0], CellValue::Integer(0));
+
+    backend.begin_transaction().expect("begin commit tx");
+    backend
+        .insert_table_row(
+            "mind_tx_items",
+            &[("name".into(), CellValue::Text("committed".into()))],
+        )
+        .expect("insert in commit tx");
+    backend.commit_transaction().expect("commit tx");
+    assert!(!backend.in_transaction());
+
+    let after_commit = backend
+        .execute_with_params("db.mind_tx_items.countDocuments({})", &[])
+        .expect("count after commit");
+    assert_eq!(after_commit.rows[0][0], CellValue::Integer(1));
+    let _ = backend.execute_with_params("db.mind_tx_items.drop()", &[]);
 }

@@ -4,9 +4,28 @@ use crate::db::backend::{
 };
 use crate::db::query::{CellValue, RowLocator, TableQuery};
 use crate::db::registry::DriverRegistry;
+use testcontainers_modules::mysql::Mysql;
+use testcontainers_modules::testcontainers::runners::SyncRunner;
+use testcontainers_modules::testcontainers::{Container, ImageExt};
 
-fn test_config_from_env() -> Option<ConnectionConfig> {
-    let raw = std::env::var("MIND_TEST_MYSQL_URL").ok()?;
+enum MySqlTestTarget {
+    External(ConnectionConfig),
+    Container {
+        _container: Box<Container<Mysql>>,
+        config: ConnectionConfig,
+    },
+}
+
+impl MySqlTestTarget {
+    fn config(&self) -> &ConnectionConfig {
+        match self {
+            Self::External(cfg) => cfg,
+            Self::Container { config, .. } => config,
+        }
+    }
+}
+
+fn parse_mysql_url(raw: &str) -> Option<ConnectionConfig> {
     let stripped = raw.strip_prefix("mysql://")?;
     let (auth, rest) = stripped.split_once('@')?;
     let (user, password) = auth.split_once(':').unwrap_or((auth, ""));
@@ -27,14 +46,65 @@ fn test_config_from_env() -> Option<ConnectionConfig> {
     Some(cfg)
 }
 
+fn start_mysql_test_target() -> Option<MySqlTestTarget> {
+    if let Ok(raw) = std::env::var("MIND_TEST_MYSQL_URL") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty()
+            && let Some(cfg) = parse_mysql_url(trimmed)
+        {
+            return Some(MySqlTestTarget::External(cfg));
+        }
+    }
+
+    let use_containers = std::env::var("MIND_TEST_CONTAINERS")
+        .ok()
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    if !use_containers {
+        return None;
+    }
+
+    let container = Mysql::default()
+        .with_tag("8.1")
+        .start()
+        .expect("start MySQL 8.1 testcontainer (ensure Docker or Podman socket is running)");
+    let host = container
+        .get_host()
+        .expect("get MySQL container host")
+        .to_string();
+    let port = container
+        .get_host_port_ipv4(3306)
+        .expect("get MySQL container mapped port");
+
+    let config = ConnectionConfig::new("mysql")
+        .with_param("host", host)
+        .with_param("port", port.to_string())
+        .with_param("database", "test")
+        .with_param("user", "root")
+        .with_param("sslmode", "disable");
+
+    Some(MySqlTestTarget::Container {
+        _container: Box::new(container),
+        config,
+    })
+}
+
 #[test]
 fn live_mysql_end_to_end_suite() {
-    let Some(cfg) = test_config_from_env() else {
+    let Some(target) = start_mysql_test_target() else {
         return;
     };
+    let cfg = target.config();
 
     let registry = DriverRegistry::with_builtin_drivers();
-    let backend = registry.connect(&cfg).expect("connect live mysql");
+
+    // TLS validation: missing root CA under verify-full must fail before connecting.
+    let bad_tls = cfg
+        .clone()
+        .with_param("sslmode", "verify-full")
+        .with_param("sslrootcert", "/nonexistent/mind-ca.pem");
+    assert!(registry.connect(&bad_tls).is_err());
+
+    let mut backend = registry.connect(cfg).expect("connect live mysql");
     assert_eq!(backend.driver_id(), "mysql");
 
     // Clean slate + schema objects (tables, FK, index, view, trigger, routine).
@@ -196,4 +266,29 @@ fn live_mysql_end_to_end_suite() {
         .expect("activity monitor");
     assert!(!activity.result.rows.is_empty());
     backend.cancel_token().cancel();
+
+    // Backup & restore round-trip when MySQL client tools are installed.
+    if std::process::Command::new("mysqldump")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+        && std::process::Command::new("mysql")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+    {
+        let backup_path = std::env::temp_dir().join("mind_live_mysql_backup.sql");
+        let _ = std::fs::remove_file(&backup_path);
+        let report = backend.backup_to(&backup_path).expect("mysqldump backup");
+        assert!(report.bytes > 0);
+        backend
+            .execute_with_params("DROP TABLE csv_items", &[])
+            .expect("drop before restore");
+        backend.restore_from(&backup_path).expect("mysql restore");
+        let restored = backend
+            .execute_with_params("SELECT COUNT(*) FROM csv_items", &[])
+            .expect("count after restore");
+        assert_eq!(restored.rows[0][0].display_text(), "2");
+        let _ = std::fs::remove_file(&backup_path);
+    }
 }

@@ -1,3 +1,4 @@
+use super::backup::PgBackupParams;
 use super::tls::{PgSslMode, PostgresTlsConfig, format_tls_connect_error};
 use crate::db::backend::ConnectionConfig;
 use crate::db::error::{DbError, DbResult};
@@ -13,6 +14,7 @@ pub struct PostgresDatabase {
     pub(super) client: Mutex<Client>,
     pub(super) in_transaction: AtomicBool,
     pub(super) tls: PostgresTlsConfig,
+    pub(super) backup_params: PgBackupParams,
 }
 
 #[derive(Debug)]
@@ -329,6 +331,7 @@ impl PostgresDatabase {
     pub fn open_config(config: &ConnectionConfig) -> DbResult<Self> {
         let pg_cfg = build_postgres_config(config)?;
         let tls = PostgresTlsConfig::from_connection_config(config)?;
+        let backup_params = PgBackupParams::from_config(config);
         let client = if let Some(connector) = tls.make_connector() {
             pg_cfg
                 .connect(connector)
@@ -342,6 +345,7 @@ impl PostgresDatabase {
             client: Mutex::new(client),
             in_transaction: AtomicBool::new(false),
             tls,
+            backup_params,
         })
     }
 

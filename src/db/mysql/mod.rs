@@ -1,5 +1,6 @@
 mod admin;
 mod backend;
+mod backup;
 mod connection;
 mod csv_import;
 #[cfg(test)]
