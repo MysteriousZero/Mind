@@ -1,10 +1,11 @@
 use super::bson_conv::{cell_to_typed_bson, docs_to_query_result};
 use super::parser::{DEFAULT_FIND_LIMIT, MAX_FIND_LIMIT, MongoCommand, parse_mongo_command};
 use super::table_ops::{build_id_locator, extract_id_bson, validate_inline_field_name};
+use super::tls::{MongoTlsMode, uri_specifies_tls};
 use super::uri::{apply_driver_options, build_mongo_uri};
 use crate::db::backend::ConnectionConfig;
 use crate::db::query::{CellValue, RowLocator};
-use mongodb::bson::{Bson, Decimal128, doc, oid::ObjectId};
+use mongodb::bson::{Binary, Bson, Decimal128, doc, oid::ObjectId, spec::BinarySubtype};
 use mongodb::options::ClientOptions;
 use std::str::FromStr;
 
@@ -173,6 +174,61 @@ fn preserves_string_vs_objectid_locators_and_rejects_dotted_fields() {
     assert!(validate_inline_field_name("profile.email").is_err());
     assert!(validate_inline_field_name("$set").is_err());
     assert!(validate_inline_field_name("email").is_ok());
+
+    // Ordinary string _id
+    let plain_str = Bson::String("user-abc-123".into());
+    assert_eq!(
+        extract_id_bson(&build_id_locator(&plain_str)).unwrap(),
+        plain_str
+    );
+
+    // Int32 and Int64 _id
+    let i32_id = Bson::Int32(42);
+    let i64_id = Bson::Int64(42);
+    assert_eq!(extract_id_bson(&build_id_locator(&i32_id)).unwrap(), i32_id);
+    assert_eq!(extract_id_bson(&build_id_locator(&i64_id)).unwrap(), i64_id);
+
+    // UUID / Binary _id
+    let uuid_id = Bson::Binary(Binary {
+        subtype: BinarySubtype::Uuid,
+        bytes: vec![0x01; 16],
+    });
+    assert_eq!(
+        extract_id_bson(&build_id_locator(&uuid_id)).unwrap(),
+        uuid_id
+    );
+
+    // Composite / document-valued _id
+    let comp_id = Bson::Document(doc! { "tenant": "acme", "seq": 7_i64 });
+    assert_eq!(
+        extract_id_bson(&build_id_locator(&comp_id)).unwrap(),
+        comp_id
+    );
+
+    // Malformed _id_extjson must error rather than falling back to a different BSON type
+    let bad_loc = RowLocator::PrimaryKey(vec![
+        ("_id".into(), CellValue::Text(hex.into())),
+        ("_id_extjson".into(), CellValue::Text("{not-json".into())),
+    ]);
+    assert!(extract_id_bson(&bad_loc).is_err());
+}
+
+#[test]
+fn tls_defaults_and_uri_tls_detection_work_for_remote_and_srv() {
+    let srv = ConnectionConfig::new("mongodb")
+        .with_param("host", "localhost")
+        .with_param("uri", "mongodb+srv://cluster0.example.net/app");
+    assert!(uri_specifies_tls(srv.param("uri").unwrap()));
+    assert_eq!(
+        MongoTlsMode::default_for_config(&srv),
+        MongoTlsMode::Require
+    );
+
+    let remote_host = ConnectionConfig::new("mongodb").with_param("host", "mongo.prod.internal");
+    assert_eq!(
+        MongoTlsMode::default_for_config(&remote_host),
+        MongoTlsMode::Require
+    );
 }
 
 #[test]
