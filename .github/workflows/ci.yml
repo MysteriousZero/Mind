@@ -182,10 +182,10 @@ jobs:
       - name: Verify Docker socket access
         run: test -S /var/run/docker.sock && ls -la /var/run/docker.sock
 
-      - name: Run live MongoDB integration tests
+      - name: Run live MongoDB integration tests (standalone + replica-set transactions)
         env:
           MIND_TEST_CONTAINERS: "1"
-        run: cargo test live_mongodb_end_to_end_suite -- --nocapture
+        run: cargo test live_mongodb_ -- --nocapture
 
   postgres-integration:
     name: PostgreSQL Live Integration Tests
@@ -217,7 +217,7 @@ jobs:
       - name: Run live PostgreSQL integration tests
         env:
           MIND_TEST_CONTAINERS: "1"
-        run: cargo test live_postgres_end_to_end_suite -- --nocapture
+        run: cargo test live_postgres_ -- --nocapture
 
   mysql-integration:
     name: MySQL Live Integration Tests
@@ -249,7 +249,7 @@ jobs:
       - name: Run live MySQL integration tests
         env:
           MIND_TEST_CONTAINERS: "1"
-        run: cargo test live_mysql_end_to_end_suite -- --nocapture
+        run: cargo test live_mysql_ -- --nocapture
 
   ci-status:
     name: CI Status

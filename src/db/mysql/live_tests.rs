@@ -4,6 +4,7 @@ use crate::db::backend::{
 };
 use crate::db::query::{CellValue, RowLocator, TableQuery};
 use crate::db::registry::DriverRegistry;
+use std::process::Command;
 use testcontainers_modules::mysql::Mysql;
 use testcontainers_modules::testcontainers::runners::SyncRunner;
 use testcontainers_modules::testcontainers::{Container, ImageExt};
@@ -25,33 +26,53 @@ impl MySqlTestTarget {
     }
 }
 
-fn parse_mysql_url(raw: &str) -> Option<ConnectionConfig> {
-    let stripped = raw.strip_prefix("mysql://")?;
-    let (auth, rest) = stripped.split_once('@')?;
+fn validate_external_mysql_database(db: &str) -> Result<(), String> {
+    let normalized = db.trim().to_ascii_lowercase();
+    if normalized.is_empty()
+        || matches!(
+            normalized.as_str(),
+            "mysql" | "sys" | "information_schema" | "performance_schema" | "test"
+        )
+    {
+        return Err(format!(
+            "Refusing to run destructive live tests against system/default MySQL database '{db}'. Point MIND_TEST_MYSQL_URL to a dedicated disposable database."
+        ));
+    }
+    Ok(())
+}
+
+fn parse_mysql_url(raw: &str) -> Result<ConnectionConfig, String> {
+    let stripped = raw
+        .strip_prefix("mysql://")
+        .ok_or_else(|| "MIND_TEST_MYSQL_URL must start with mysql://".to_string())?;
+    let (auth, rest) = stripped
+        .split_once('@')
+        .ok_or_else(|| "MIND_TEST_MYSQL_URL must include credentials".to_string())?;
     let (user, password) = auth.split_once(':').unwrap_or((auth, ""));
-    let (host_port, database) = rest.split_once('/').unwrap_or((rest, ""));
+    let (host_port, db_and_query) = rest
+        .split_once('/')
+        .ok_or_else(|| "MIND_TEST_MYSQL_URL must specify a disposable database name".to_string())?;
+    let (database, _query) = db_and_query.split_once('?').unwrap_or((db_and_query, ""));
+    validate_external_mysql_database(database)?;
     let (host, port) = host_port.split_once(':').unwrap_or((host_port, "3306"));
 
     let mut cfg = ConnectionConfig::new("mysql")
         .with_param("host", host)
         .with_param("port", port)
+        .with_param("database", database)
         .with_param("user", user)
         .with_param("sslmode", "disable");
     if !password.is_empty() {
         cfg = cfg.with_param("password", password);
     }
-    if !database.is_empty() {
-        cfg = cfg.with_param("database", database);
-    }
-    Some(cfg)
+    Ok(cfg)
 }
 
 fn start_mysql_test_target() -> Option<MySqlTestTarget> {
     if let Ok(raw) = std::env::var("MIND_TEST_MYSQL_URL") {
         let trimmed = raw.trim();
-        if !trimmed.is_empty()
-            && let Some(cfg) = parse_mysql_url(trimmed)
-        {
+        if !trimmed.is_empty() {
+            let cfg = parse_mysql_url(trimmed).expect("invalid MIND_TEST_MYSQL_URL");
             return Some(MySqlTestTarget::External(cfg));
         }
     }
@@ -104,7 +125,7 @@ fn live_mysql_end_to_end_suite() {
         .with_param("sslrootcert", "/nonexistent/mind-ca.pem");
     assert!(registry.connect(&bad_tls).is_err());
 
-    let mut backend = registry.connect(cfg).expect("connect live mysql");
+    let backend = registry.connect(cfg).expect("connect live mysql");
     assert_eq!(backend.driver_id(), "mysql");
 
     // Clean slate + schema objects (tables, FK, index, view, trigger, routine).
@@ -267,28 +288,94 @@ fn live_mysql_end_to_end_suite() {
     assert!(!activity.result.rows.is_empty());
     backend.cancel_token().cancel();
 
-    // Backup & restore round-trip when MySQL client tools are installed.
-    if std::process::Command::new("mysqldump")
+    let _ = backend;
+}
+
+fn has_tool(tool: &str) -> bool {
+    Command::new(tool)
         .arg("--version")
         .output()
         .is_ok_and(|o| o.status.success())
-        && std::process::Command::new("mysql")
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success())
-    {
-        let backup_path = std::env::temp_dir().join("mind_live_mysql_backup.sql");
-        let _ = std::fs::remove_file(&backup_path);
-        let report = backend.backup_to(&backup_path).expect("mysqldump backup");
-        assert!(report.bytes > 0);
-        backend
-            .execute_with_params("DROP TABLE csv_items", &[])
-            .expect("drop before restore");
-        backend.restore_from(&backup_path).expect("mysql restore");
-        let restored = backend
-            .execute_with_params("SELECT COUNT(*) FROM csv_items", &[])
-            .expect("count after restore");
-        assert_eq!(restored.rows[0][0].display_text(), "2");
-        let _ = std::fs::remove_file(&backup_path);
+}
+
+#[test]
+fn live_mysql_backup_restore_suite() {
+    let Some(target) = start_mysql_test_target() else {
+        return;
+    };
+    let require_tools = std::env::var("MIND_TEST_REQUIRE_BACKUP_TOOLS")
+        .ok()
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    if !has_tool("mysqldump") || !has_tool("mysql") {
+        if require_tools {
+            panic!("mysqldump and mysql are required when MIND_TEST_REQUIRE_BACKUP_TOOLS=1");
+        }
+        eprintln!("SKIPPED live_mysql_backup_restore_suite: mysqldump/mysql not in PATH");
+        return;
+    }
+
+    let cfg = target.config();
+    let registry = DriverRegistry::with_builtin_drivers();
+    let mut backend = registry.connect(cfg).expect("connect live mysql");
+    let tbl = format!("mind_it_bk_{}", std::process::id());
+    let _ = backend.execute_with_params(&format!("DROP TABLE IF EXISTS `{tbl}`"), &[]);
+    backend
+        .execute_with_params(
+            &format!("CREATE TABLE `{tbl}` (id INT PRIMARY KEY, label VARCHAR(64) NOT NULL)"),
+            &[],
+        )
+        .expect("create backup test table");
+    backend
+        .execute_with_params(
+            &format!("INSERT INTO `{tbl}` (id, label) VALUES (1, 'one'), (2, 'two')"),
+            &[],
+        )
+        .expect("seed backup test table");
+
+    let backup_path =
+        std::env::temp_dir().join(format!("mind_mysql_live_{}.sql", std::process::id()));
+    let _ = std::fs::remove_file(&backup_path);
+    let report = backend.backup_to(&backup_path).expect("mysqldump backup");
+    assert!(report.bytes > 0);
+    backend
+        .execute_with_params(&format!("DROP TABLE `{tbl}`"), &[])
+        .expect("drop before restore");
+    let restore = backend.restore_from(&backup_path).expect("mysql restore");
+    let _ = std::fs::remove_file(&backup_path);
+
+    let schema = restore.schema.expect("schema snapshot after restore");
+    assert!(
+        schema.tables.iter().any(|t| t.name == tbl),
+        "restored schema missing {tbl}"
+    );
+    let restored = backend
+        .execute_with_params(&format!("SELECT id, label FROM `{tbl}` ORDER BY id"), &[])
+        .expect("query restored rows");
+    assert_eq!(restored.rows.len(), 2);
+    assert_eq!(restored.rows[0][1].display_text(), "one");
+    assert_eq!(restored.rows[1][1].display_text(), "two");
+
+    let _ = backend.execute_with_params(&format!("DROP TABLE IF EXISTS `{tbl}`"), &[]);
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::{parse_mysql_url, validate_external_mysql_database};
+
+    #[test]
+    fn rejects_dangerous_external_mysql_databases() {
+        for bad in [
+            "",
+            "mysql",
+            "sys",
+            "information_schema",
+            "performance_schema",
+            "test",
+        ] {
+            assert!(validate_external_mysql_database(bad).is_err());
+        }
+        assert!(validate_external_mysql_database("mind_test_db").is_ok());
+        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/mysql").is_err());
+        assert!(parse_mysql_url("mysql://root:pw@localhost:3306/mind_test_db").is_ok());
     }
 }
