@@ -93,7 +93,7 @@ selected:
 | `disable` | No | No | No | Default for loopback (`localhost`, `127.0.0.1`, `::1`) without an explicit URI |
 | `require` | Yes | Enabled (system CAs) | Enabled | Default for remote hosts |
 | `verify-ca` | Yes | Enabled (custom PEM Root CA) | Enabled | Custom root CA while retaining hostname verification |
-| `insecure` | Yes | Disabled | Disabled | **Unsafe:** sets `allow_invalid_certificates = true`; testing only |
+| `insecure` | Yes | Disabled | Driver default (`allow_invalid_hostnames` unset) | **Unsafe:** sets `allow_invalid_certificates = true`; testing only |
 
 Explicit TLS parameters supplied in a MongoDB connection URI (`mongodb+srv://`, `tls=`, `ssl=`, `tlsCAFile=`, `tlsAllowInvalidCertificates=`) are preserved and not silently overridden unless `sslmode` is explicitly selected.
 
