@@ -1,5 +1,6 @@
 use crate::db::backend::{ConnectionConfig, DatabaseBackend};
 use crate::db::error::{DbError, DbResult};
+use crate::db::mongodb::MongoBackend;
 use crate::db::mysql::MySqlBackend;
 use crate::db::postgres::PostgresBackend;
 use crate::db::sqlite::SqliteBackend;
@@ -30,6 +31,7 @@ impl DriverRegistry {
         registry.register("sqlite", "SQLite", SqliteBackend::connect);
         registry.register("postgres", "PostgreSQL", PostgresBackend::connect);
         registry.register("mysql", "MySQL", MySqlBackend::connect);
+        registry.register("mongodb", "MongoDB", MongoBackend::connect);
         registry
     }
 
@@ -86,6 +88,7 @@ mod tests {
         assert_eq!(
             registry.supported_drivers(),
             vec![
+                ("mongodb", "MongoDB"),
                 ("mysql", "MySQL"),
                 ("postgres", "PostgreSQL"),
                 ("sqlite", "SQLite")
