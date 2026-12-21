@@ -82,9 +82,15 @@ fn live_mongodb_end_to_end_suite() {
 
     // Error handling: invalid MQL syntax & duplicate collection creation.
     assert!(backend.execute_with_params("db.users.find({", &[]).is_err());
+    backend
+        .execute_with_params("db.createCollection(\"mind_test_items\")", &[])
+        .expect("recreating collection with identical options succeeds");
     assert!(
         backend
-            .execute_with_params("db.createCollection(\"mind_test_items\")", &[])
+            .execute_with_params(
+                r#"db.createCollection("mind_test_items", {"capped": true, "size": 4096})"#,
+                &[]
+            )
             .is_err()
     );
 
