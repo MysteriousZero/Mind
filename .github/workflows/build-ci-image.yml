@@ -39,4 +39,4 @@ jobs:
           context: .
           file: .github/docker/ci.Dockerfile
           push: true
-          tags: ghcr.io/samsterzero/mind-ci:latest
+          tags: ghcr.io/mysteriouszero/mind-ci:latest
