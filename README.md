@@ -5,7 +5,7 @@ Mind is a lean, local-first desktop database client built with Rust, GTK4, and G
 It currently supports **SQLite**, **PostgreSQL**, **MySQL**, and **MongoDB** with zero telemetry, local workspace storage,
 OS keyring secret isolation, and explicit TLS verification.
 
-**Quick links:** [User Wiki](https://github.com/SamsterZero/Mind/wiki) ·
+**Quick links:** [User Wiki](https://github.com/MysteriousZero/Mind/wiki) ·
 [Architecture](docs/02-architecture.md) ·
 [Security & Privacy](docs/03-data-security-and-privacy.md) ·
 [MongoDB Guide](docs/06-mongodb-guide.md) ·
@@ -70,13 +70,13 @@ sudo apt-get install build-essential pkg-config libgtk-4-dev libgtksourceview-5-
 cargo run
 ```
 
-For full build and user guides, see the [User Wiki](https://github.com/SamsterZero/Mind/wiki) and
+For full build and user guides, see the [User Wiki](https://github.com/MysteriousZero/Mind/wiki) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
 
 Use the [engineering context](docs/README.md) when working on the codebase or architecture, and
-the [GitHub Wiki](https://github.com/SamsterZero/Mind/wiki) (source pages mirrored in
+the [GitHub Wiki](https://github.com/MysteriousZero/Mind/wiki) (source pages mirrored in
 [`wiki/`](wiki/)) for end-user guides. Setup, lint/test commands, and pull-request rules live in
 [CONTRIBUTING.md](CONTRIBUTING.md).
 

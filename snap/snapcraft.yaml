@@ -12,9 +12,9 @@ description: |
 grade: stable
 confinement: strict
 license: MIT
-website: https://github.com/SamsterZero/Mind
-source-code: https://github.com/SamsterZero/Mind
-issues: https://github.com/SamsterZero/Mind/issues
+website: https://github.com/MysteriousZero/Mind
+source-code: https://github.com/MysteriousZero/Mind
+issues: https://github.com/MysteriousZero/Mind/issues
 icon: data/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg
 
 platforms:

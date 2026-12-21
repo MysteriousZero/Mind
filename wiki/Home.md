@@ -22,5 +22,5 @@ and are planned on the roadmap.
 ## Canonical documentation
 
 This Wiki is the readable, user-facing edition of Mind's documentation. The versioned engineering
-specification in the repository's [`docs/` directory](https://github.com/SamsterZero/Mind/tree/main/docs)
+specification in the repository's [`docs/` directory](https://github.com/MysteriousZero/Mind/tree/main/docs)
 is canonical and updated via pull requests.
