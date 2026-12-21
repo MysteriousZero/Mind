@@ -22,28 +22,36 @@ pub struct AppState {
     pub busy: Rc<Cell<bool>>,
     pub has_tabs: Rc<Cell<bool>>,
     pub theme: Rc<RefCell<ThemeManager>>,
+    pub store_open_errors: Vec<String>,
 }
 
 impl AppState {
     pub fn new() -> Self {
+        let mut store_open_errors = Vec::new();
         let history = match HistoryStore::open_default() {
             Ok(store) => Some(store),
             Err(error) => {
+                let msg = format!("Query history store: {error}");
                 eprintln!("Failed to open query history store: {error}");
+                store_open_errors.push(msg);
                 None
             }
         };
         let connections = match ConnectionStore::open_default() {
             Ok(store) => Some(store),
             Err(error) => {
+                let msg = format!("Connection store: {error}");
                 eprintln!("Failed to open connection store: {error}");
+                store_open_errors.push(msg);
                 None
             }
         };
         let editor_session = match EditorSessionStore::open_default() {
             Ok(store) => Some(store),
             Err(error) => {
+                let msg = format!("Editor session store: {error}");
                 eprintln!("Failed to open editor session store: {error}");
+                store_open_errors.push(msg);
                 None
             }
         };
@@ -63,6 +71,7 @@ impl AppState {
             busy: Rc::new(Cell::new(false)),
             has_tabs: Rc::new(Cell::new(false)),
             theme,
+            store_open_errors,
         }
     }
 

@@ -37,10 +37,16 @@ pub fn build(application: &Application) {
 
         if theme.is_dark() {
             theme_button.set_child(Some(&icon::image("moon")));
-            theme_button.set_tooltip_text(Some("Switch to light mode"));
+            crate::ui::components::header_bar::set_button_tooltip_and_label(
+                &theme_button,
+                "Switch to light mode",
+            );
         } else {
             theme_button.set_child(Some(&icon::image("sun")));
-            theme_button.set_tooltip_text(Some("Switch to dark mode"));
+            crate::ui::components::header_bar::set_button_tooltip_and_label(
+                &theme_button,
+                "Switch to dark mode",
+            );
         }
     }
 
@@ -66,4 +72,16 @@ pub fn build(application: &Application) {
 
     window.set_child(Some(&workspace.root));
     window.present();
+
+    if !state.store_open_errors.is_empty() {
+        let dialog = gtk::AlertDialog::builder()
+            .message("Local Storage Unavailable")
+            .detail(format!(
+                "Mind could not open its local workspace database, so saved connections, query history, and editor recovery will not persist in this session.\n\n{}",
+                state.store_open_errors.join("\n")
+            ))
+            .modal(true)
+            .build();
+        dialog.show(Some(&window));
+    }
 }

@@ -237,15 +237,37 @@ fn map_saved_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SavedQuery> {
     })
 }
 
-pub(crate) fn default_store_path() -> PathBuf {
-    let data_dir = std::env::var_os("XDG_DATA_HOME")
+pub(crate) fn resolve_store_path_with<'a>(get_var: impl Fn(&str) -> Option<&'a str>) -> PathBuf {
+    let non_empty = |name: &str| get_var(name).map(str::trim).filter(|s| !s.is_empty());
+
+    let data_dir = non_empty("XDG_DATA_HOME")
         .map(PathBuf::from)
+        .or_else(|| non_empty("LOCALAPPDATA").map(PathBuf::from))
+        .or_else(|| non_empty("APPDATA").map(PathBuf::from))
+        .or_else(|| non_empty("HOME").map(|home| PathBuf::from(home).join(".local").join("share")))
         .or_else(|| {
-            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"))
+            non_empty("USERPROFILE").map(|home| PathBuf::from(home).join("AppData").join("Local"))
         })
         .unwrap_or_else(|| PathBuf::from("."));
 
     data_dir.join("mind").join("mind.db")
+}
+
+pub(crate) fn default_store_path() -> PathBuf {
+    let xdg = std::env::var("XDG_DATA_HOME").ok();
+    let local_app_data = std::env::var("LOCALAPPDATA").ok();
+    let app_data = std::env::var("APPDATA").ok();
+    let home = std::env::var("HOME").ok();
+    let user_profile = std::env::var("USERPROFILE").ok();
+
+    resolve_store_path_with(|name| match name {
+        "XDG_DATA_HOME" => xdg.as_deref(),
+        "LOCALAPPDATA" => local_app_data.as_deref(),
+        "APPDATA" => app_data.as_deref(),
+        "HOME" => home.as_deref(),
+        "USERPROFILE" => user_profile.as_deref(),
+        _ => None,
+    })
 }
 
 #[cfg(test)]
