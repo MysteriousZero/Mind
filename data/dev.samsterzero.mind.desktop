@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Mind
-Comment=Minimal SQL database client
+Comment=Lean, local-first database client for SQLite, PostgreSQL, MySQL, and MongoDB
 Exec=mind
 Icon=dev.samsterzero.mind
 Terminal=false

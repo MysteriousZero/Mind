@@ -192,43 +192,32 @@ jobs:
             }
           }
 
-          # Portable launcher.
-          @'
-          $ErrorActionPreference = "Stop"
+          # Place GTK DLLs beside mind.exe so it launches directly without wrapper scripts.
+          Get-ChildItem "$gtkPackage\bin" -Filter "*.dll" -ErrorAction SilentlyContinue |
+            Copy-Item -Destination $packageRoot -Force
 
-          $gtkRoot = Join-Path $PSScriptRoot "gtk"
-          $env:PATH = "$gtkRoot\bin;$env:PATH"
-          $env:GTK_DATA_PREFIX = $gtkRoot
-          $env:GTK_EXE_PREFIX = $gtkRoot
-          $env:GSETTINGS_SCHEMA_DIR = "$gtkRoot\share\glib-2.0\schemas"
-
-          $loaderDirectory = "$gtkRoot\lib\gdk-pixbuf-2.0\2.10.0\loaders"
-          $loaderQuery = "$gtkRoot\bin\gdk-pixbuf-query-loaders.exe"
-          $loaderCache = "$gtkRoot\lib\gdk-pixbuf-2.0\2.10.0\loaders.cache"
+          # Pre-generate gdk-pixbuf loaders.cache with relative paths so it works in any install dir.
+          $loaderDirectory = "$gtkPackage\lib\gdk-pixbuf-2.0\2.10.0\loaders"
+          $loaderQuery = "$gtkPackage\bin\gdk-pixbuf-query-loaders.exe"
+          $loaderCache = "$gtkPackage\lib\gdk-pixbuf-2.0\2.10.0\loaders.cache"
 
           if ((Test-Path $loaderQuery) -and (Test-Path $loaderDirectory)) {
-              $loaders = @(
-                  Get-ChildItem $loaderDirectory -Filter "*.dll" |
-                  ForEach-Object { $_.FullName }
-              )
-
-              if ($loaders.Count -gt 0) {
-                  & $loaderQuery @loaders |
-                      Set-Content -Path $loaderCache -Encoding ascii
+              $env:PATH = "$packageRoot;$gtkPackage\bin;$env:PATH"
+              Push-Location $packageRoot
+              try {
+                  $loaders = @(
+                      Get-ChildItem $loaderDirectory -Filter "*.dll" |
+                      ForEach-Object { "gtk\lib\gdk-pixbuf-2.0\2.10.0\loaders\$($_.Name)" }
+                  )
+                  if ($loaders.Count -gt 0) {
+                      & $loaderQuery @loaders |
+                          Set-Content -Path $loaderCache -Encoding ascii
+                  }
+              }
+              finally {
+                  Pop-Location
               }
           }
-
-          $env:GDK_PIXBUF_MODULE_FILE = $loaderCache
-
-          & (Join-Path $PSScriptRoot "mind.exe") @args
-          exit $LASTEXITCODE
-          '@ | Set-Content "$packageRoot\Mind.ps1" -Encoding utf8
-
-          @'
-          @echo off
-          powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0Mind.ps1" %*
-          exit /b %ERRORLEVEL%
-          '@ | Set-Content "$packageRoot\Mind.bat" -Encoding ascii
 
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
@@ -237,9 +226,51 @@ jobs:
             -DestinationPath "dist\$packageName.zip" `
             -CompressionLevel Optimal
 
-      - name: Upload Windows package
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+              $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+              if (Test-Path $defaultIscc) {
+                  $iscc = $defaultIscc
+              }
+              else {
+                  choco install innosetup -y --no-progress
+                  $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+              }
+          }
+
+          $tag = "${{ github.ref_name }}"
+          $appVersion = $tag.TrimStart("v")
+          $packageName = "mind-$tag-${{ matrix.package-arch }}-windows"
+          $packageRoot = (Resolve-Path "dist\$packageName").Path
+          $distDir = (Resolve-Path "dist").Path
+          $setupBase = "mind-$tag-${{ matrix.package-arch }}-windows-setup"
+
+          if ("${{ matrix.arch }}" -eq "x64") {
+              $archAllowed = "x64compatible"
+              $archInstall = "x64compatible"
+          }
+          else {
+              $archAllowed = "arm64"
+              $archInstall = "arm64"
+          }
+
+          & $iscc `
+            "/DAppVersion=$appVersion" `
+            "/DSourceDir=$packageRoot" `
+            "/DOutputDir=$distDir" `
+            "/DOutputBaseFilename=$setupBase" `
+            "/DArchAllowed=$archAllowed" `
+            "/DArchInstall64=$archInstall" `
+            "packaging\windows\mind.iss"
+
+      - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
           name: mind-${{ github.ref_name }}-${{ matrix.package-arch }}-windows
-          path: dist/mind-${{ github.ref_name }}-${{ matrix.package-arch }}-windows.zip
+          path: |
+            dist/mind-${{ github.ref_name }}-${{ matrix.package-arch }}-windows.zip
+            dist/mind-${{ github.ref_name }}-${{ matrix.package-arch }}-windows-setup.exe
           if-no-files-found: error
