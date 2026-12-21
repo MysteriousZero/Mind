@@ -13,6 +13,13 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.
   - PostgreSQL backend via `postgres` + `rustls` with configurable SSL modes (`disable`,
     `prefer`, `require`, `verify-ca`, `verify-full`), optional Root CA PEM selection, and
     OS keyring password storage via `org.freedesktop.secrets`.
+  - MySQL backend via `mysql` + `rustls` with TLS modes, OS keyring integration, schema/admin
+    inspection, CSV import, and SQL dialect support.
+  - MongoDB backend via `mongodb` (`rustls-tls`, `dns-resolver`) with Host/Port and URI
+    (`mongodb://` / `mongodb+srv://`) connections, URI credential sanitization, safe MQL
+    lexer/parser, canonical Extended JSON BSON fidelity, `ClientSession` transactions,
+    sampled schema inference, collection/index management dialog, `mongodump`/`mongorestore`
+    backup/restore integration, and MQL editor completion/diagnostics/formatting.
 - **Connection management UX:**
   - `Connect` (`Ctrl+K`) dialog with Devicon DBMS tabs (SQLite, PostgreSQL, and upcoming
     engines) and `Open` (`Ctrl+O`) searchable recent/saved connection picker.

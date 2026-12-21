@@ -2,6 +2,16 @@
 
 This guide covers MongoDB support in **Mind**, including connection security, MQL command syntax, BSON handling, and known limitations.
 
+```mermaid
+flowchart LR
+  Editor["MQL Editor / Data Browser"] --> Parser["Deterministic MQL Lexer & Parser"]
+  Parser -->|"find / aggregate / CRUD"| Session["MongoDatabase (ClientSession if in TX)"]
+  Parser -->|"runCommand / adminCommand"| Cursor["Cursor Loop (firstBatch + getMore + killCursors)"]
+  Session --> Bson["Canonical Extended JSON BSON Layer"]
+  Bson -->|"Preserves _id & nested types"| Grid["Results Grid & JSON Field Editor"]
+  Backup["Backup / Restore"] -->|"0600 Temp YAML + TLS flags"| Tools["mongodump / mongorestore"]
+```
+
 ---
 
 ## Supported Database Matrix
@@ -57,13 +67,26 @@ Mind parses a safe, deterministic subset of MQL without executing arbitrary Java
 ## Data Browser & Schema Inference
 
 - **Schema Inference:** Samples up to 50 documents per collection to report observed BSON types (including mixed types like `Int32 | String (inferred)` and optional `?` fields). Empty collections report `_id: ObjectId`.
-- **Type-Preserving Edits:** Updating a field preserves its existing BSON type (`ObjectId`, `Int32`, `Int64`, `Double`, `Decimal128`, `Boolean`, `DateTime`, `Regex`, `Document`, `Array`). `_id` is immutable; `Binary`, `Timestamp`, `MinKey`, and `MaxKey` cannot be edited inline.
+- **Type-Preserving Edits:** Updating a field preserves its existing BSON type (`ObjectId`, `Int32`, `Int64`, `Double`, `Decimal128`, `Boolean`, `DateTime`, `Regex`, `Document`, `Array`) using Canonical Extended JSON for nested values and `_id_extjson` row locators. `_id` is immutable; dotted or `$`-prefixed field names, `Binary`, `Timestamp`, `MinKey`, and `MaxKey` cannot be edited inline.
 - **JSON Inspector/Editor:** Right-click any cell in the Results Grid and choose **Inspect / Edit JSON…** to view or edit nested documents and arrays.
 
 ---
 
 ## Backup, Restore & Known Limitations
 
-- **Backup & Restore:** Uses external `mongodump` and `mongorestore` (`--archive --gzip`). Credentials are passed via a temporary `0600` config file (`--config`) rather than CLI arguments. Restore passes `--drop` and requires confirmation.
-- **Transactions:** Multi-document transactions (`ClientSession`) require a MongoDB replica set or sharded cluster; standalone servers return an explicit error.
+- **Backup & Restore:** Uses external `mongodump` and `mongorestore` (`--archive --gzip`). Credentials are passed via an escaped temporary `0600` YAML config file (`--config`, cleaned up on drop even on write failure), effective TLS/CA flags are forwarded to the tools, and restore requires MongoDB-specific confirmation and rejects mismatched/empty archive namespaces.
+- **Transactions:** Multi-document transactions (`ClientSession`) enroll supported reads and writes and require a MongoDB replica set or sharded cluster; standalone servers return an explicit error, and non-transactional DDL/admin commands are rejected while a transaction is active.
 - **Unsupported Operations:** SQL bind parameters (`?`, `:name`), SQL maintenance (`VACUUM`, `ANALYZE`, `REINDEX`), integrity/FK checks, and per-query cancellation are explicitly unsupported.
+
+---
+
+## Integration Testing
+
+Live MongoDB end-to-end tests (`src/db/mongodb/live_tests.rs`) are opt-in so ordinary `cargo test` runs without a container runtime:
+
+- **Testcontainers (Docker or Podman):**
+  ```sh
+  MIND_TEST_CONTAINERS=1 cargo test live_mongodb_end_to_end_suite -- --nocapture
+  ```
+  With rootless Podman, ensure `systemctl --user start podman.socket` is active and set `DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock`. Testcontainers uses `mongo:7` with a dynamically mapped port and cleans up the container on exit or panic.
+- **External MongoDB URI:** Set `MIND_TEST_MONGODB_URL` (e.g. `mongodb://127.0.0.1:27017/mind_test?tls=false`) to target an existing server instead of starting a container.

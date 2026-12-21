@@ -5,8 +5,11 @@
 - Browse tables with configurable page sizes (**Settings → Rows per page**, 25–500 rows).
 - Sort columns, filter/search rows, edit cells inline (with explicit `NULL` support), and insert or
   delete rows.
-- Safe row targeting uses primary keys (single or composite), SQLite `rowid` where available, and
-  keeps read-only / keyless PostgreSQL tables protected from ambiguous writes.
+- Safe row targeting uses primary keys (single or composite), SQLite `rowid` where available,
+  immutable BSON `_id` locators for MongoDB (preserving exact BSON types without coercing 24-hex
+  strings to `ObjectId`), and keeps read-only / keyless SQL tables protected from ambiguous writes.
+- For MongoDB, right-click any cell and choose **Inspect / Edit JSON…** to inspect or edit nested
+  documents and arrays; dotted and `$`-prefixed field names are blocked from inline `$set` edits.
 
 ---
 
@@ -33,3 +36,10 @@ Open the **Database** menu for engine maintenance and inspection tools:
   - Read-only **Administration** views: Database Size, Table & Index Sizes, Active Connections &
     Queries, Idle-in-Transaction Sessions, Locks & Blocking Queries, Table Scan Statistics, Index
     Usage Statistics, and Unused Indexes.
+- **MongoDB:**
+  - **MongoDB Collections & Indexes…** dialog for creating, renaming, and dropping collections and
+    creating/dropping indexes (with confirmation for destructive actions).
+  - External **Backup & Restore** via `mongodump` / `mongorestore` (`--archive --gzip`) using
+    temporary `0600` config files and effective TLS flags.
+  - Read-only **Administration** views: `dbStats`, `collStats`, `currentOp`, `$indexStats` (usage
+    and unused indexes), and `serverStatus`.

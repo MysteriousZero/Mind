@@ -25,6 +25,24 @@ network calls.
 
 ---
 
+## Connecting to MySQL
+
+1. Open **Connect** (`Ctrl+K`) and select the **MySQL** tab.
+2. Enter **Host**, **Port** (`3306` by default), optional **Database**, **User**, and **Password**.
+3. Configure TLS/SSL mode (`prefer`, `require`, `verify-ca`, `verify-full`, `disable`) and optional Root CA PEM path as needed.
+4. Click **Test Connection** or **Connect**.
+
+---
+
+## Connecting to MongoDB
+
+1. Open **Connect** (`Ctrl+K`) and select the **MongoDB** tab.
+2. Connect using **Host** / **Port** (`27017`), optional **Database** (`test` default), **User**, **Password**, and **authSource**, or paste a `mongodb://` / `mongodb+srv://` **Connection URI**.
+3. Remote hosts automatically default to **Require TLS** (`rustls`), while loopback hosts default to **Disable**. Explicit TLS parameters in a URI are preserved unless overridden.
+4. Embedded passwords in saved URIs are stripped before persisting profiles to `mind.db`.
+
+---
+
 ## Where credentials and metadata live
 
 - **Passwords:** Stored strictly in the system D-Bus Secret Service keyring
