@@ -129,7 +129,7 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/samsterzero/mind-ci:latest
+      image: ghcr.io/mysteriouszero/mind-ci:latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -161,7 +161,7 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/samsterzero/mind-ci:latest
+      image: ghcr.io/mysteriouszero/mind-ci:latest
       options: -v /var/run/docker.sock:/var/run/docker.sock
     steps:
       - name: Checkout repository
@@ -213,7 +213,7 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/samsterzero/mind-ci:latest
+      image: ghcr.io/mysteriouszero/mind-ci:latest
       options: -v /var/run/docker.sock:/var/run/docker.sock
     steps:
       - name: Checkout repository
@@ -255,7 +255,7 @@ jobs:
     if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/samsterzero/mind-ci:latest
+      image: ghcr.io/mysteriouszero/mind-ci:latest
       options: -v /var/run/docker.sock:/var/run/docker.sock
     steps:
       - name: Checkout repository
