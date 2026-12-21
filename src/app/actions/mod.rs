@@ -1,4 +1,6 @@
 pub mod backup;
+mod backup_helpers;
+mod backup_restore;
 pub mod browse;
 pub mod browse_mutations;
 pub mod connection_ops;
@@ -7,6 +9,8 @@ pub mod database;
 pub mod diagnostics;
 pub mod help;
 pub mod maintenance;
+mod maintenance_dialogs;
+mod maintenance_ops;
 pub mod query;
 pub mod query_feedback;
 pub mod query_params;
