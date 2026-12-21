@@ -16,10 +16,15 @@ your session, Mind keeps passwords in memory for the current session only.
 
 ## TLS / SSL connection errors (PostgreSQL, MySQL, MongoDB)
 
-- Check **Options (alias, TLS/SSL)** in the `Connect` dialog (or click **Edit** on a saved
-  profile).
-- For self-signed or private internal CAs, choose `verify-ca` or `verify-full` and select your CA
-  certificate PEM file under **Root CA cert**.
+- **PostgreSQL:** Open **Options (alias, TLS/SSL)** in the `Connect` dialog (or click **Edit** on a
+  saved profile). For self-signed or private internal CAs, choose `verify-ca` or `verify-full` and
+  select your CA certificate PEM file under **Root CA cert**.
+- **MySQL:** **TLS Mode** and **Root CA** are shown directly in the connection form (no Options
+  expander). Choose `verify-ca` or `verify-full` and select your CA certificate PEM file when
+  verifying server identity.
+- **MongoDB:** **TLS Mode** and **Root CA** are shown directly in the connection form (no Options
+  expander). MongoDB does not have a `verify-full` option; for a custom CA, choose **Verify CA**
+  (`verify-ca`), which validates your custom root CA while retaining hostname verification.
 - Use `disable` only on trusted local networks.
 
 ## `VACUUM` or `REINDEX CONCURRENTLY` fails

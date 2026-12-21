@@ -3,11 +3,14 @@
 ## Editor Capabilities
 
 - **Dialect-aware parsing:** Automatically adapts lexing, formatting, completion, and error
-  reporting when switching between SQLite, PostgreSQL, MySQL, and MongoDB (MQL) connections.
+  reporting when switching between SQLite, PostgreSQL, and MySQL connections.
+- **MongoDB MQL editor:** MongoDB connections use a dedicated MQL lexer/formatter with collection
+  completion and syntax diagnostics.
 - **Statement execution:** Execute the statement at your cursor (`Ctrl+Return`) or execute all
   statements in a script sequentially (`Ctrl+Shift+Return`).
-- **Bind parameters:** Queries with `:name`, `@name`, `?1`, `$1`, or `?` placeholders prompt cleanly
-  for bound values before execution.
+- **Bind parameters (SQL only):** SQL queries (SQLite, PostgreSQL, MySQL) with `:name`, `@name`,
+  `?1`, `$1`, or `?` placeholders prompt cleanly for bound values before execution. MongoDB MQL
+  does not support bind parameters.
 - **Formatting & diagnostics:** Format SQL (`Ctrl+Shift+F`), inspect local syntax warnings and
   backend diagnostics (`EXPLAIN` / savepoints), autocomplete tables/columns/aliases/types, and jump
   to definitions (`F12`).
