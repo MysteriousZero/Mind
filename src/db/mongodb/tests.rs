@@ -2,7 +2,7 @@ use super::bson_conv::{cell_to_typed_bson, docs_to_query_result};
 use super::connection::parse_cursor_batch;
 use super::parser::{DEFAULT_FIND_LIMIT, MAX_FIND_LIMIT, MongoCommand, parse_mongo_command};
 use super::table_ops::{build_id_locator, extract_id_bson, validate_inline_field_name};
-use super::tls::{MongoTlsMode, uri_specifies_tls};
+use super::tls::{MongoTlsMode, build_mongo_tls, uri_specifies_tls};
 use super::uri::{apply_driver_options, build_mongo_uri};
 use crate::db::backend::ConnectionConfig;
 use crate::db::query::{CellValue, RowLocator};
@@ -230,6 +230,20 @@ fn tls_defaults_and_uri_tls_detection_work_for_remote_and_srv() {
         MongoTlsMode::default_for_config(&remote_host),
         MongoTlsMode::Require
     );
+
+    let remote_uri_no_tls_param =
+        ConnectionConfig::new("mongodb").with_param("uri", "mongodb://mongodb:27017/mind_test");
+    assert!(!uri_specifies_tls(
+        remote_uri_no_tls_param.param("uri").unwrap()
+    ));
+    assert!(build_mongo_tls(&remote_uri_no_tls_param).unwrap().is_some());
+
+    let ci_uri_explicit_no_tls = ConnectionConfig::new("mongodb")
+        .with_param("uri", "mongodb://mongodb:27017/mind_test?tls=false");
+    assert!(uri_specifies_tls(
+        ci_uri_explicit_no_tls.param("uri").unwrap()
+    ));
+    assert!(build_mongo_tls(&ci_uri_explicit_no_tls).unwrap().is_none());
 }
 
 #[test]

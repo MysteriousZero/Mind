@@ -73,5 +73,5 @@ jobs:
 
       - name: Run live MongoDB integration tests
         env:
-          MIND_TEST_MONGODB_URL: mongodb://mongodb:27017/mind_test
+          MIND_TEST_MONGODB_URL: mongodb://mongodb:27017/mind_test?tls=false
         run: cargo test live_mongodb_end_to_end_suite -- --nocapture
