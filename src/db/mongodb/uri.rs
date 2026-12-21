@@ -1,14 +1,33 @@
 use crate::db::backend::{ConnectionConfig, sanitize_uri_credentials};
 use crate::db::error::{DbError, DbResult};
-use mongodb::Cursor;
 use mongodb::bson::Document;
 use mongodb::options::{AuthMechanism, ClientOptions, ReadPreference, SelectionCriteria};
+use mongodb::{ClientSession, Cursor, SessionCursor};
 use std::time::Duration;
 
 pub(super) async fn collect_cursor(mut cursor: Cursor<Document>) -> DbResult<Vec<Document>> {
     let mut docs = Vec::new();
     while cursor
         .advance()
+        .await
+        .map_err(|e| map_mongo_err("cursor advance", e))?
+    {
+        docs.push(
+            cursor
+                .deserialize_current()
+                .map_err(|e| map_mongo_err("cursor deserialize", e))?,
+        );
+    }
+    Ok(docs)
+}
+
+pub(super) async fn collect_session_cursor(
+    mut cursor: SessionCursor<Document>,
+    sess: &mut ClientSession,
+) -> DbResult<Vec<Document>> {
+    let mut docs = Vec::new();
+    while cursor
+        .advance(sess)
         .await
         .map_err(|e| map_mongo_err("cursor advance", e))?
     {

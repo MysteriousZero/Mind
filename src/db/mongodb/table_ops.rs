@@ -2,7 +2,7 @@ use super::bson_conv::{
     bson_to_cell, cell_to_bson, cell_to_typed_bson, docs_to_query_result, infer_bson_type,
 };
 use super::connection::MongoDatabase;
-use super::uri::{collect_cursor, map_mongo_err};
+use super::uri::{collect_cursor, collect_session_cursor, map_mongo_err};
 use crate::db::error::{DbError, DbResult};
 use crate::db::metadata::ColumnMetadata;
 use crate::db::query::{CellValue, RowLocator, SortDirection, TablePage, TableQuery};
@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 
 impl MongoDatabase {
     pub fn fetch_table_rows(&self, query: &TableQuery) -> DbResult<TablePage> {
+        let mut checkout = self.checkout_session()?;
         self.runtime.block_on(async {
+            let mut sess = checkout.session.as_mut();
             let coll = self.db().collection::<Document>(&query.table_name);
             let mut filter = match query
                 .filter_where
@@ -60,10 +62,12 @@ impl MongoDatabase {
                 }
             }
 
-            let total_rows =
-                coll.count_documents(filter.clone())
-                    .await
-                    .map_err(|e| map_mongo_err("countDocuments", e))? as usize;
+            let total_rows = if let Some(s) = sess.as_deref_mut() {
+                coll.count_documents(filter.clone()).session(s).await
+            } else {
+                coll.count_documents(filter.clone()).await
+            }
+            .map_err(|e| map_mongo_err("countDocuments", e))? as usize;
 
             let mut find = coll
                 .find(filter)
@@ -78,8 +82,16 @@ impl MongoDatabase {
                 find = find.sort(doc! { sort_col: dir });
             }
 
-            let cursor = find.await.map_err(|e| map_mongo_err("find", e))?;
-            let docs = collect_cursor(cursor).await?;
+            let docs = if let Some(s) = sess {
+                let cursor = find
+                    .session(&mut *s)
+                    .await
+                    .map_err(|e| map_mongo_err("find", e))?;
+                collect_session_cursor(cursor, s).await?
+            } else {
+                let cursor = find.await.map_err(|e| map_mongo_err("find", e))?;
+                collect_cursor(cursor).await?
+            };
             let result = docs_to_query_result(&docs, None);
 
             let mut columns = build_page_columns(&docs, &result.columns);
@@ -135,36 +147,42 @@ impl MongoDatabase {
         }
         let filter = doc! { "_id": id_bson };
 
+        let mut checkout = self.checkout_session()?;
         self.runtime.block_on(async {
+            let mut sess = checkout.session.as_mut();
             let coll = self.db().collection::<Document>(table_name);
-            let existing_doc = coll
-                .find_one(filter.clone())
-                .await
-                .map_err(|e| map_mongo_err("findOne", e))?
-                .ok_or_else(|| {
-                    DbError::InvalidOperation("Target document no longer exists.".into())
-                })?;
+            let existing_doc = if let Some(s) = sess.as_deref_mut() {
+                coll.find_one(filter.clone()).session(s).await
+            } else {
+                coll.find_one(filter.clone()).await
+            }
+            .map_err(|e| map_mongo_err("findOne", e))?
+            .ok_or_else(|| DbError::InvalidOperation("Target document no longer exists.".into()))?;
 
             let bson_val = cell_to_typed_bson(new_value, existing_doc.get(column_name))?;
             let update = doc! { "$set": { column_name: bson_val } };
 
-            let res = coll
-                .update_one(filter.clone(), update)
-                .await
-                .map_err(|e| map_mongo_err("updateOne", e))?;
+            let res = if let Some(s) = sess.as_deref_mut() {
+                coll.update_one(filter.clone(), update).session(s).await
+            } else {
+                coll.update_one(filter.clone(), update).await
+            }
+            .map_err(|e| map_mongo_err("updateOne", e))?;
             if res.matched_count != 1 {
                 return Err(DbError::InvalidOperation(format!(
                     "Expected 1 matched document, found {}.",
                     res.matched_count
                 )));
             }
-            let updated_doc = coll
-                .find_one(filter)
-                .await
-                .map_err(|e| map_mongo_err("findOne", e))?
-                .ok_or_else(|| {
-                    DbError::InvalidOperation("Updated document no longer exists.".into())
-                })?;
+            let updated_doc = if let Some(s) = sess {
+                coll.find_one(filter).session(&mut *s).await
+            } else {
+                coll.find_one(filter).await
+            }
+            .map_err(|e| map_mongo_err("findOne", e))?
+            .ok_or_else(|| {
+                DbError::InvalidOperation("Updated document no longer exists.".into())
+            })?;
             let result = docs_to_query_result(&[updated_doc], None);
             let row_cells = result.rows.into_iter().next().unwrap_or_default();
             Ok((row_cells, locator.clone()))
@@ -184,25 +202,32 @@ impl MongoDatabase {
             }
             doc.insert(key.clone(), bson);
         }
+        let mut checkout = self.checkout_session()?;
         self.runtime.block_on(async {
-            self.db()
-                .collection::<Document>(table_name)
-                .insert_one(doc)
-                .await
-                .map_err(|e| map_mongo_err("insertOne", e))?;
+            let coll = self.db().collection::<Document>(table_name);
+            if let Some(s) = checkout.session.as_mut() {
+                coll.insert_one(doc).session(&mut *s).await
+            } else {
+                coll.insert_one(doc).await
+            }
+            .map_err(|e| map_mongo_err("insertOne", e))?;
             Ok(())
         })
     }
 
     pub fn delete_table_row(&self, table_name: &str, locator: &RowLocator) -> DbResult<()> {
         let id_bson = extract_id_bson(locator)?;
+        let mut checkout = self.checkout_session()?;
         self.runtime.block_on(async {
-            let res = self
-                .db()
-                .collection::<Document>(table_name)
-                .delete_one(doc! { "_id": id_bson })
-                .await
-                .map_err(|e| map_mongo_err("deleteOne", e))?;
+            let coll = self.db().collection::<Document>(table_name);
+            let res = if let Some(s) = checkout.session.as_mut() {
+                coll.delete_one(doc! { "_id": id_bson })
+                    .session(&mut *s)
+                    .await
+            } else {
+                coll.delete_one(doc! { "_id": id_bson }).await
+            }
+            .map_err(|e| map_mongo_err("deleteOne", e))?;
             if res.deleted_count != 1 {
                 return Err(DbError::InvalidOperation(format!(
                     "Expected 1 deleted document, found {}.",

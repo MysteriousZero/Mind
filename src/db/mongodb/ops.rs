@@ -61,10 +61,16 @@ impl MongoDatabase {
             docs.push(doc);
         }
 
+        let mut checkout = self.checkout_session()?;
         let (rows_imported, created_table) = self.runtime.block_on(async {
             let db = self.db();
             let mut created = false;
             if request.create_table {
+                if checkout.session.is_some() {
+                    return Err(DbError::InvalidOperation(
+                        "Cannot create a new collection inside an active MongoDB transaction. Commit or roll back first.".into(),
+                    ));
+                }
                 db.create_collection(coll_name)
                     .await
                     .map_err(|e| map_mongo_err("createCollection", e))?;
@@ -73,11 +79,13 @@ impl MongoDatabase {
             let imported = if docs.is_empty() {
                 0
             } else {
-                let res = db
-                    .collection::<Document>(coll_name)
-                    .insert_many(docs)
-                    .await
-                    .map_err(|e| map_mongo_err("insertMany", e))?;
+                let coll = db.collection::<Document>(coll_name);
+                let res = if let Some(s) = checkout.session.as_mut() {
+                    coll.insert_many(docs).session(&mut *s).await
+                } else {
+                    coll.insert_many(docs).await
+                }
+                .map_err(|e| map_mongo_err("insertMany", e))?;
                 res.inserted_ids.len()
             };
             Ok::<(usize, bool), DbError>((imported, created))

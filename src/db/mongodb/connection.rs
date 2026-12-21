@@ -2,7 +2,8 @@ use super::bson_conv::{bson_to_cell, docs_to_query_result};
 use super::parser::{MongoCommand, parse_mongo_command};
 use super::tls::build_mongo_tls;
 use super::uri::{
-    apply_driver_options, build_mongo_uri, collect_cursor, map_mongo_err, safe_uri_error,
+    apply_driver_options, build_mongo_uri, collect_cursor, collect_session_cursor, map_mongo_err,
+    safe_uri_error,
 };
 use crate::db::backend::ConnectionConfig;
 use crate::db::error::{DbError, DbResult};
@@ -96,6 +97,19 @@ impl MongoDatabase {
         self.in_tx.load(Ordering::SeqCst)
     }
 
+    pub(super) fn checkout_session(&self) -> DbResult<SessionCheckout<'_>> {
+        let sess = self.session.lock().expect("mongo session lock").take();
+        if self.in_transaction() && sess.is_none() {
+            return Err(DbError::InvalidOperation(
+                "Active MongoDB transaction has no associated session.".into(),
+            ));
+        }
+        Ok(SessionCheckout {
+            slot: &self.session,
+            session: sess,
+        })
+    }
+
     pub fn begin_transaction(&self) -> DbResult<()> {
         let mut guard = self.session.lock().expect("mongo session lock");
         if guard.is_some() {
@@ -159,9 +173,22 @@ impl MongoDatabase {
 
     fn execute_parsed(&self, cmd: MongoCommand) -> DbResult<QueryResult> {
         let db = self.db();
+        let mut checkout = self.checkout_session()?;
         self.runtime.block_on(async {
+            let sess = checkout.session.as_mut();
+            let require_no_tx = |op: &str, active: bool| -> DbResult<()> {
+                if active {
+                    Err(DbError::InvalidOperation(format!(
+                        "Cannot execute `{op}` inside an active MongoDB transaction. Commit or roll back first."
+                    )))
+                } else {
+                    Ok(())
+                }
+            };
+
             match cmd {
                 MongoCommand::ShowDatabases => {
+                    require_no_tx("show dbs", sess.is_some())?;
                     let names = self
                         .client
                         .list_database_names()
@@ -177,6 +204,7 @@ impl MongoDatabase {
                     })
                 }
                 MongoCommand::ShowCollections => {
+                    require_no_tx("show collections", sess.is_some())?;
                     let names = db
                         .list_collection_names()
                         .await
@@ -191,6 +219,7 @@ impl MongoDatabase {
                     })
                 }
                 MongoCommand::RunCommand(doc_cmd) => {
+                    require_no_tx("runCommand", sess.is_some())?;
                     let resp = db
                         .run_command(doc_cmd)
                         .await
@@ -225,16 +254,23 @@ impl MongoDatabase {
                     if let Some(sk) = skip {
                         find = find.skip(sk);
                     }
-                    let cursor = find.await.map_err(|e| map_mongo_err("find", e))?;
-                    let docs = collect_cursor(cursor).await?;
+                    let docs = if let Some(s) = sess {
+                        let cursor = find.session(&mut *s).await.map_err(|e| map_mongo_err("find", e))?;
+                        collect_session_cursor(cursor, s).await?
+                    } else {
+                        let cursor = find.await.map_err(|e| map_mongo_err("find", e))?;
+                        collect_cursor(cursor).await?
+                    };
                     Ok(docs_to_query_result(&docs, None))
                 }
                 MongoCommand::Count { collection, filter } => {
-                    let count = db
-                        .collection::<Document>(&collection)
-                        .count_documents(filter)
-                        .await
-                        .map_err(|e| map_mongo_err("countDocuments", e))?;
+                    let coll = db.collection::<Document>(&collection);
+                    let count = if let Some(s) = sess {
+                        coll.count_documents(filter).session(&mut *s).await
+                    } else {
+                        coll.count_documents(filter).await
+                    }
+                    .map_err(|e| map_mongo_err("countDocuments", e))?;
                     Ok(QueryResult {
                         columns: vec!["count".into()],
                         rows: vec![vec![CellValue::Integer(
@@ -244,6 +280,7 @@ impl MongoDatabase {
                     })
                 }
                 MongoCommand::EstimatedCount { collection } => {
+                    require_no_tx("estimatedDocumentCount", sess.is_some())?;
                     let count = db
                         .collection::<Document>(&collection)
                         .estimated_document_count()
@@ -262,11 +299,13 @@ impl MongoDatabase {
                     field,
                     filter,
                 } => {
-                    let values = db
-                        .collection::<Document>(&collection)
-                        .distinct(&field, filter)
-                        .await
-                        .map_err(|e| map_mongo_err("distinct", e))?;
+                    let coll = db.collection::<Document>(&collection);
+                    let values = if let Some(s) = sess {
+                        coll.distinct(&field, filter).session(&mut *s).await
+                    } else {
+                        coll.distinct(&field, filter).await
+                    }
+                    .map_err(|e| map_mongo_err("distinct", e))?;
                     Ok(QueryResult {
                         columns: vec![field],
                         rows: values.iter().map(|v| vec![bson_to_cell(v)]).collect(),
@@ -277,12 +316,21 @@ impl MongoDatabase {
                     collection,
                     pipeline,
                 } => {
-                    let cursor = db
-                        .collection::<Document>(&collection)
-                        .aggregate(pipeline)
-                        .await
-                        .map_err(|e| map_mongo_err("aggregate", e))?;
-                    let docs = collect_cursor(cursor).await?;
+                    let coll = db.collection::<Document>(&collection);
+                    let docs = if let Some(s) = sess {
+                        let cursor = coll
+                            .aggregate(pipeline)
+                            .session(&mut *s)
+                            .await
+                            .map_err(|e| map_mongo_err("aggregate", e))?;
+                        collect_session_cursor(cursor, s).await?
+                    } else {
+                        let cursor = coll
+                            .aggregate(pipeline)
+                            .await
+                            .map_err(|e| map_mongo_err("aggregate", e))?;
+                        collect_cursor(cursor).await?
+                    };
                     Ok(docs_to_query_result(&docs, None))
                 }
                 MongoCommand::InsertMany { collection, docs } => {
@@ -293,11 +341,13 @@ impl MongoDatabase {
                             affected_rows: Some(0),
                         });
                     }
-                    let res = db
-                        .collection::<Document>(&collection)
-                        .insert_many(docs)
-                        .await
-                        .map_err(|e| map_mongo_err("insert", e))?;
+                    let coll = db.collection::<Document>(&collection);
+                    let res = if let Some(s) = sess {
+                        coll.insert_many(docs).session(&mut *s).await
+                    } else {
+                        coll.insert_many(docs).await
+                    }
+                    .map_err(|e| map_mongo_err("insert", e))?;
                     Ok(QueryResult {
                         columns: Vec::new(),
                         rows: Vec::new(),
@@ -311,10 +361,11 @@ impl MongoDatabase {
                     many,
                 } => {
                     let coll = db.collection::<Document>(&collection);
-                    let res = if many {
-                        coll.update_many(filter, update).await
-                    } else {
-                        coll.update_one(filter, update).await
+                    let res = match (many, sess) {
+                        (true, Some(s)) => coll.update_many(filter, update).session(&mut *s).await,
+                        (true, None) => coll.update_many(filter, update).await,
+                        (false, Some(s)) => coll.update_one(filter, update).session(&mut *s).await,
+                        (false, None) => coll.update_one(filter, update).await,
                     }
                     .map_err(|e| map_mongo_err("update", e))?;
                     Ok(QueryResult {
@@ -329,10 +380,11 @@ impl MongoDatabase {
                     many,
                 } => {
                     let coll = db.collection::<Document>(&collection);
-                    let res = if many {
-                        coll.delete_many(filter).await
-                    } else {
-                        coll.delete_one(filter).await
+                    let res = match (many, sess) {
+                        (true, Some(s)) => coll.delete_many(filter).session(&mut *s).await,
+                        (true, None) => coll.delete_many(filter).await,
+                        (false, Some(s)) => coll.delete_one(filter).session(&mut *s).await,
+                        (false, None) => coll.delete_one(filter).await,
                     }
                     .map_err(|e| map_mongo_err("delete", e))?;
                     Ok(QueryResult {
@@ -342,6 +394,7 @@ impl MongoDatabase {
                     })
                 }
                 MongoCommand::Explain { verbosity, inner } => {
+                    require_no_tx("explain", sess.is_some())?;
                     let explain_doc = build_explain_command(&inner, &verbosity)?;
                     let resp = db
                         .run_command(explain_doc)
@@ -350,6 +403,7 @@ impl MongoDatabase {
                     Ok(docs_to_query_result(&[resp], None))
                 }
                 MongoCommand::CreateCollection { name, options } => {
+                    require_no_tx("createCollection", sess.is_some())?;
                     let mut cmd = doc! { "create": name };
                     for (k, v) in options {
                         cmd.insert(k, v);
@@ -361,6 +415,7 @@ impl MongoDatabase {
                     Ok(docs_to_query_result(&[resp], None))
                 }
                 MongoCommand::DropCollection { name } => {
+                    require_no_tx("dropCollection", sess.is_some())?;
                     let resp = db
                         .run_command(doc! { "drop": name })
                         .await
@@ -368,6 +423,7 @@ impl MongoDatabase {
                     Ok(docs_to_query_result(&[resp], None))
                 }
                 MongoCommand::RenameCollection { old_name, new_name } => {
+                    require_no_tx("renameCollection", sess.is_some())?;
                     let from = format!("{}.{}", self.active_db, old_name);
                     let to = format!("{}.{}", self.active_db, new_name);
                     let resp = self
@@ -383,6 +439,7 @@ impl MongoDatabase {
                     keys,
                     options,
                 } => {
+                    require_no_tx("createIndex", sess.is_some())?;
                     let mut spec = doc! { "key": keys };
                     if !options.contains_key("name")
                         && let Some(key_doc) = spec.get_document("key").ok()
@@ -407,6 +464,7 @@ impl MongoDatabase {
                     collection,
                     index_name,
                 } => {
+                    require_no_tx("dropIndex", sess.is_some())?;
                     let resp = db
                         .run_command(doc! { "dropIndexes": collection, "index": index_name })
                         .await
@@ -447,6 +505,21 @@ impl MongoDatabase {
             });
         }
         Ok(rows)
+    }
+}
+
+pub(super) struct SessionCheckout<'a> {
+    slot: &'a Mutex<Option<ClientSession>>,
+    pub(super) session: Option<ClientSession>,
+}
+
+impl Drop for SessionCheckout<'_> {
+    fn drop(&mut self) {
+        if let Some(s) = self.session.take()
+            && let Ok(mut guard) = self.slot.lock()
+        {
+            *guard = Some(s);
+        }
     }
 }
 
