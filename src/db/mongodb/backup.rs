@@ -1,6 +1,7 @@
 use super::connection::MongoDatabase;
 use crate::db::backend::{BackupReport, RestoreReport};
 use crate::db::error::{DbError, DbResult};
+use mongodb::options::Tls;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -32,11 +33,12 @@ fn write_secret_uri_config(uri: &str) -> DbResult<TempConfigGuard> {
     let mut file = opts.open(&path).map_err(|e| {
         DbError::InvalidOperation(format!("Failed to create temporary MongoDB config: {e}"))
     })?;
+    let guard = TempConfigGuard(path);
     let escaped = uri.replace('"', "\\\"");
     writeln!(file, "uri: \"{escaped}\"").map_err(|e| {
         DbError::InvalidOperation(format!("Failed to write temporary MongoDB config: {e}"))
     })?;
-    Ok(TempConfigGuard(path))
+    Ok(guard)
 }
 
 pub(super) fn check_mongo_tool(tool: &str) -> DbResult<()> {
@@ -48,19 +50,52 @@ pub(super) fn check_mongo_tool(tool: &str) -> DbResult<()> {
     }
 }
 
+fn verify_restore_matched_collections(
+    active_db: &str,
+    source_path: &Path,
+    stderr: &str,
+) -> DbResult<()> {
+    let prefix = format!("{active_db}.");
+    let matched = stderr.lines().any(|line| {
+        (line.contains("restoring ") || line.contains("reading metadata for "))
+            && line.contains(&prefix)
+    });
+    if !matched {
+        return Err(DbError::InvalidOperation(format!(
+            "No collections for database '{active_db}' were found in '{}'. Cross-database restore is not supported, or the archive contains no matching namespaces.",
+            source_path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn apply_mongo_tool_tls_args(cmd: &mut Command, tls: Option<&Tls>) {
+    if let Some(Tls::Enabled(opts)) = tls {
+        cmd.arg("--tls");
+        if let Some(ca) = &opts.ca_file_path {
+            cmd.arg(format!("--tlsCAFile={}", ca.display()));
+        }
+        if opts.allow_invalid_certificates == Some(true) {
+            cmd.arg("--tlsAllowInvalidCertificates");
+        }
+    }
+}
+
 impl MongoDatabase {
     pub fn backup_to(&self, dest_path: &Path) -> DbResult<BackupReport> {
         check_mongo_tool("mongodump")?;
         let started = Instant::now();
         let cfg_guard = write_secret_uri_config(&self.sanitized_or_raw_uri())?;
 
-        let output = Command::new("mongodump")
-            .arg("--config")
+        let mut cmd = Command::new("mongodump");
+        cmd.arg("--config")
             .arg(&cfg_guard.0)
             .arg("--db")
             .arg(&self.active_db)
             .arg(format!("--archive={}", dest_path.display()))
-            .arg("--gzip")
+            .arg("--gzip");
+        apply_mongo_tool_tls_args(&mut cmd, self.tls.as_ref());
+        let output = cmd
             .output()
             .map_err(|e| DbError::InvalidOperation(format!("Failed to launch mongodump: {e}")))?;
 
@@ -92,25 +127,26 @@ impl MongoDatabase {
         let started = Instant::now();
         let cfg_guard = write_secret_uri_config(&self.sanitized_or_raw_uri())?;
 
-        let output = Command::new("mongorestore")
-            .arg("--config")
+        let mut cmd = Command::new("mongorestore");
+        cmd.arg("--config")
             .arg(&cfg_guard.0)
             .arg("--drop")
             .arg(format!("--nsInclude={}.*", self.active_db))
             .arg(format!("--archive={}", source_path.display()))
-            .arg("--gzip")
-            .output()
-            .map_err(|e| {
-                DbError::InvalidOperation(format!("Failed to launch mongorestore: {e}"))
-            })?;
+            .arg("--gzip");
+        apply_mongo_tool_tls_args(&mut cmd, self.tls.as_ref());
+        let output = cmd.output().map_err(|e| {
+            DbError::InvalidOperation(format!("Failed to launch mongorestore: {e}"))
+        })?;
 
+        let stderr = String::from_utf8_lossy(&output.stderr);
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(DbError::InvalidOperation(format!(
                 "mongorestore failed: {}",
                 stderr.trim()
             )));
         }
+        verify_restore_matched_collections(&self.active_db, source_path, &stderr)?;
 
         let schema = self.load_schema_snapshot();
         Ok(RestoreReport {
@@ -123,11 +159,39 @@ impl MongoDatabase {
 
 #[cfg(test)]
 mod tests {
-    use super::check_mongo_tool;
+    use super::{check_mongo_tool, verify_restore_matched_collections};
+    use std::path::Path;
 
     #[test]
     fn missing_external_mongo_tool_reports_actionable_error() {
         let err = check_mongo_tool("definitely_missing_mongodump_binary_xyz").unwrap_err();
         assert!(err.to_string().contains("MongoDB Database Tools"));
+    }
+
+    #[test]
+    fn restore_verification_accepts_matching_db_collections() {
+        let stderr = "2026-12-21T10:00:00.000+0000\treading metadata for appdb.users from archive\n\
+                      2026-12-21T10:00:00.100+0000\tfinished restoring appdb.users (12 documents, 0 failures)\n\
+                      2026-12-21T10:00:00.100+0000\t12 document(s) restored successfully. 0 document(s) failed to restore.";
+        assert!(
+            verify_restore_matched_collections("appdb", Path::new("/tmp/backup.archive"), stderr)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn restore_verification_rejects_mismatched_or_empty_archive() {
+        let stderr = "2026-12-21T10:00:00.000+0000\tpreparing collections to restore from\n\
+                      2026-12-21T10:00:00.100+0000\t0 document(s) restored successfully. 0 document(s) failed to restore.";
+        let err = verify_restore_matched_collections(
+            "other_db",
+            Path::new("/tmp/backup.archive"),
+            stderr,
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("Cross-database restore is not supported")
+        );
     }
 }
