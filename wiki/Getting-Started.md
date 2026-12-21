@@ -13,7 +13,7 @@ sudo apt-get install build-essential pkg-config libgtk-4-dev libgtksourceview-5-
 ## Build and run
 
 ```sh
-git clone https://github.com/SamsterZero/Mind.git
+git clone https://github.com/MysteriousZero/Mind.git
 cd Mind
 cargo run
 ```

@@ -3,7 +3,7 @@
 This directory is the canonical, versioned context for developers and AI coding agents. Read the
 documents relevant to a change before editing code, and update them when implementation facts,
 constraints, or architectural boundaries change. End-user instructions live in the
-[Wiki](https://github.com/SamsterZero/Mind/wiki) (mirrored in [`wiki/`](../wiki/)).
+[Wiki](https://github.com/MysteriousZero/Mind/wiki) (mirrored in [`wiki/`](../wiki/)).
 
 | Document | Purpose |
 | --- | --- |

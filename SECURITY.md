@@ -7,7 +7,7 @@ once releases are published, the latest release only.
 
 ## Report a vulnerability privately
 
-Use [GitHub private vulnerability reporting](https://github.com/SamsterZero/Mind/security/advisories/new).
+Use [GitHub private vulnerability reporting](https://github.com/MysteriousZero/Mind/security/advisories/new).
 Do not open a public issue for suspected SQL/MQL injection in internal queries, credential disclosure
 from OS keyring or local storage, TLS verification bypasses, path-traversal during
 backups/exports/CSV imports, malicious SQLite file handling, or Rust crate vulnerabilities.

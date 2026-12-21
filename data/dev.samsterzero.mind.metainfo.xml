@@ -27,9 +27,9 @@
 
   <launchable type="desktop-id">dev.samsterzero.mind.desktop</launchable>
 
-  <url type="homepage">https://github.com/SamsterZero/Mind</url>
-  <url type="bugtracker">https://github.com/SamsterZero/Mind/issues</url>
-  <url type="vcs-browser">https://github.com/SamsterZero/Mind</url>
+  <url type="homepage">https://github.com/MysteriousZero/Mind</url>
+  <url type="bugtracker">https://github.com/MysteriousZero/Mind/issues</url>
+  <url type="vcs-browser">https://github.com/MysteriousZero/Mind</url>
 
   <content_rating type="oars-1.1" />
 

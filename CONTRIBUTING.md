@@ -6,7 +6,7 @@ transaction guards, and verify SQLite, PostgreSQL, MySQL, and MongoDB behavior w
 ## Before starting
 
 - Read the [engineering context](docs/README.md) and [architecture](docs/02-architecture.md).
-- Search [existing issues](https://github.com/SamsterZero/Mind/issues).
+- Search [existing issues](https://github.com/MysteriousZero/Mind/issues).
 - Discuss large backend trait changes, SQL dialect/parser rules, ERD layout changes, or TLS/keyring
   adjustments before implementing them.
 - Use [private vulnerability reporting](SECURITY.md) for security issues.

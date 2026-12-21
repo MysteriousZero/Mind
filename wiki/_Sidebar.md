@@ -10,13 +10,13 @@
 
 **Engineering**
 
-- [Architecture](https://github.com/SamsterZero/Mind/blob/main/docs/02-architecture.md)
-- [Data Security & Privacy](https://github.com/SamsterZero/Mind/blob/main/docs/03-data-security-and-privacy.md)
-- [SQL Tooling & ERD](https://github.com/SamsterZero/Mind/blob/main/docs/04-sql-tooling-and-erd.md)
-- [Roadmap](https://github.com/SamsterZero/Mind/blob/main/docs/05-roadmap.md)
+- [Architecture](https://github.com/MysteriousZero/Mind/blob/main/docs/02-architecture.md)
+- [Data Security & Privacy](https://github.com/MysteriousZero/Mind/blob/main/docs/03-data-security-and-privacy.md)
+- [SQL Tooling & ERD](https://github.com/MysteriousZero/Mind/blob/main/docs/04-sql-tooling-and-erd.md)
+- [Roadmap](https://github.com/MysteriousZero/Mind/blob/main/docs/05-roadmap.md)
 
 **Repository**
 
-- [Source](https://github.com/SamsterZero/Mind)
-- [Issues](https://github.com/SamsterZero/Mind/issues)
-- [Security](https://github.com/SamsterZero/Mind/security/policy)
+- [Source](https://github.com/MysteriousZero/Mind)
+- [Issues](https://github.com/MysteriousZero/Mind/issues)
+- [Security](https://github.com/MysteriousZero/Mind/security/policy)
