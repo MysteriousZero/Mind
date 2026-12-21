@@ -1,3 +1,7 @@
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
+
 use crate::db::error::{DbError, DbResult};
 use crate::db::query::{CellValue, QueryResult};
 use mongodb::bson::{
@@ -6,7 +10,7 @@ use mongodb::bson::{
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-pub(super) fn bson_to_cell(v: &Bson) -> CellValue {
+pub(in crate::db::mongodb) fn bson_to_cell(v: &Bson) -> CellValue {
     match v {
         Bson::Null | Bson::Undefined => CellValue::Null,
         Bson::Int32(n) => CellValue::Integer(i64::from(*n)),
@@ -36,7 +40,7 @@ pub(super) fn bson_to_cell(v: &Bson) -> CellValue {
     }
 }
 
-pub(super) fn cell_to_bson(v: &CellValue) -> DbResult<Bson> {
+pub(in crate::db::mongodb) fn cell_to_bson(v: &CellValue) -> DbResult<Bson> {
     match v {
         CellValue::Null => Ok(Bson::Null),
         CellValue::Integer(n) => Ok(Bson::Int64(*n)),
@@ -58,7 +62,10 @@ pub(super) fn cell_to_bson(v: &CellValue) -> DbResult<Bson> {
 }
 
 /// Converts an edited `CellValue` back to BSON while preserving the existing field's BSON type.
-pub(super) fn cell_to_typed_bson(v: &CellValue, existing: Option<&Bson>) -> DbResult<Bson> {
+pub(in crate::db::mongodb) fn cell_to_typed_bson(
+    v: &CellValue,
+    existing: Option<&Bson>,
+) -> DbResult<Bson> {
     if matches!(v, CellValue::Null) {
         return Ok(Bson::Null);
     }
@@ -73,7 +80,11 @@ pub(super) fn cell_to_typed_bson(v: &CellValue, existing: Option<&Bson>) -> DbRe
         Bson::Null | Bson::Undefined => cell_to_bson(v),
         Bson::ObjectId(_) => ObjectId::parse_str(trimmed)
             .map(Bson::ObjectId)
-            .map_err(|_| DbError::InvalidOperation(format!("Invalid ObjectId '{trimmed}': expected 24 hex characters."))),
+            .map_err(|_| {
+                DbError::InvalidOperation(format!(
+                    "Invalid ObjectId '{trimmed}': expected 24 hex characters."
+                ))
+            }),
         Bson::Int32(_) => {
             let n = trimmed.parse::<i32>().map_err(|_| {
                 DbError::InvalidOperation(format!("Invalid Int32 value: '{trimmed}'."))
@@ -165,14 +176,14 @@ fn parse_regex_literal(trimmed: &str) -> DbResult<Bson> {
     ))
 }
 
-pub(super) fn parse_extended_json_bson(raw: &str) -> DbResult<Bson> {
+pub(in crate::db::mongodb) fn parse_extended_json_bson(raw: &str) -> DbResult<Bson> {
     let val: serde_json::Value = serde_json::from_str(raw)
         .map_err(|e| DbError::InvalidOperation(format!("Invalid JSON value '{raw}': {e}")))?;
     Bson::try_from(val)
         .map_err(|e| DbError::InvalidOperation(format!("Could not convert JSON to BSON: {e}")))
 }
 
-pub(super) fn infer_bson_type(v: &Bson) -> &'static str {
+pub(in crate::db::mongodb) fn infer_bson_type(v: &Bson) -> &'static str {
     match v {
         Bson::Null | Bson::Undefined => "Null",
         Bson::Int32(_) => "Int32",
@@ -194,7 +205,7 @@ pub(super) fn infer_bson_type(v: &Bson) -> &'static str {
     }
 }
 
-pub(super) fn collect_column_names(docs: &[Document]) -> Vec<String> {
+pub(in crate::db::mongodb) fn collect_column_names(docs: &[Document]) -> Vec<String> {
     let mut has_id = false;
     let mut others = BTreeSet::new();
     for doc in docs {
@@ -214,7 +225,10 @@ pub(super) fn collect_column_names(docs: &[Document]) -> Vec<String> {
     columns
 }
 
-pub(super) fn docs_to_query_result(docs: &[Document], affected_rows: Option<usize>) -> QueryResult {
+pub(in crate::db::mongodb) fn docs_to_query_result(
+    docs: &[Document],
+    affected_rows: Option<usize>,
+) -> QueryResult {
     if docs.is_empty() {
         return QueryResult {
             columns: Vec::new(),
@@ -236,69 +250,5 @@ pub(super) fn docs_to_query_result(docs: &[Document], affected_rows: Option<usiz
         columns,
         rows,
         affected_rows: None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use mongodb::bson::{Timestamp, doc};
-
-    #[test]
-    fn preserves_all_bson_types_and_validates_typed_edits() {
-        let oid = ObjectId::new();
-        let dec = Decimal128::from_str("19.99").unwrap();
-        let dt = DateTime::parse_rfc3339_str("2026-12-21T08:00:00Z").unwrap();
-        let ts = Timestamp {
-            time: 100,
-            increment: 1,
-        };
-        let re = Regex {
-            pattern: "^foo".into(),
-            options: "i".into(),
-        };
-
-        let docs = vec![doc! {
-            "_id": oid,
-            "dec": dec,
-            "dt": dt,
-            "ts": ts,
-            "re": re,
-            "min": Bson::MinKey,
-            "max": Bson::MaxKey,
-            "i32": 7_i32,
-        }];
-        let res = docs_to_query_result(&docs, None);
-        assert!(res.columns.contains(&"dec".to_string()));
-
-        // Type-preserving edits
-        assert_eq!(
-            cell_to_typed_bson(&CellValue::Text("42".into()), Some(&Bson::Int32(1))).unwrap(),
-            Bson::Int32(42)
-        );
-        assert_eq!(
-            cell_to_typed_bson(
-                &CellValue::Text("123.45".into()),
-                Some(&Bson::Decimal128(dec))
-            )
-            .unwrap(),
-            Bson::Decimal128(Decimal128::from_str("123.45").unwrap())
-        );
-        assert_eq!(
-            cell_to_typed_bson(
-                &CellValue::Text(oid.to_hex()),
-                Some(&Bson::ObjectId(ObjectId::new()))
-            )
-            .unwrap(),
-            Bson::ObjectId(oid)
-        );
-        assert!(
-            cell_to_typed_bson(
-                &CellValue::Text("not-an-oid".into()),
-                Some(&Bson::ObjectId(oid))
-            )
-            .is_err()
-        );
-        assert!(cell_to_typed_bson(&CellValue::Text("x".into()), Some(&Bson::MinKey)).is_err());
     }
 }
