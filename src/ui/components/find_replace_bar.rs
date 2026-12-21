@@ -2,7 +2,6 @@ use crate::ui::components::icon;
 use gtk::prelude::*;
 use gtk::{
     Align, Box as GtkBox, Button, Entry, Label, Orientation, SearchEntry, Separator, ToggleButton,
-    gdk,
 };
 use sourceview5::prelude::*;
 use sourceview5::{Buffer, SearchContext, SearchSettings, View};
@@ -12,45 +11,20 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub struct FindReplaceBar {
     pub root: GtkBox,
-    find_entry: SearchEntry,
-    replace_row: GtkBox,
-    replace_entry: Entry,
-    expand_replace_btn: ToggleButton,
-    match_label: Label,
-    prev_btn: Button,
-    next_btn: Button,
-    replace_btn: Button,
-    replace_all_btn: Button,
-    case_btn: ToggleButton,
-    word_btn: ToggleButton,
-    regex_btn: ToggleButton,
-    search_settings: SearchSettings,
-    active_target: Rc<RefCell<Option<(Buffer, View, SearchContext)>>>,
-}
-
-pub fn format_match_status(
-    query_empty: bool,
-    regex_err: Option<&str>,
-    count: i32,
-    pos: i32,
-) -> (String, bool) {
-    if query_empty {
-        return (String::new(), false);
-    }
-    if let Some(err) = regex_err {
-        return (format!("Invalid regex: {err}"), true);
-    }
-    if count < 0 {
-        return ("Searching…".to_string(), false);
-    }
-    if count == 0 {
-        return ("0 matches".to_string(), false);
-    }
-    if pos > 0 {
-        (format!("{pos} of {count}"), false)
-    } else {
-        (format!("{count} matches"), false)
-    }
+    pub(super) find_entry: SearchEntry,
+    pub(super) replace_row: GtkBox,
+    pub(super) replace_entry: Entry,
+    pub(super) expand_replace_btn: ToggleButton,
+    pub(super) match_label: Label,
+    pub(super) prev_btn: Button,
+    pub(super) next_btn: Button,
+    pub(super) replace_btn: Button,
+    pub(super) replace_all_btn: Button,
+    pub(super) case_btn: ToggleButton,
+    pub(super) word_btn: ToggleButton,
+    pub(super) regex_btn: ToggleButton,
+    pub(super) search_settings: SearchSettings,
+    pub(super) active_target: Rc<RefCell<Option<(Buffer, View, SearchContext)>>>,
 }
 
 impl FindReplaceBar {
@@ -179,124 +153,6 @@ impl FindReplaceBar {
         bar
     }
 
-    fn wire_signals(&self, close_btn: &Button) {
-        {
-            let replace_row = self.replace_row.clone();
-            self.expand_replace_btn.connect_toggled(move |btn| {
-                replace_row.set_visible(btn.is_active());
-            });
-        }
-
-        {
-            let bar = self.clone();
-            self.find_entry.connect_search_changed(move |entry| {
-                let text = entry.text();
-                if text.is_empty() {
-                    bar.search_settings.set_search_text(None);
-                } else {
-                    bar.search_settings.set_search_text(Some(text.as_str()));
-                }
-                bar.update_status();
-                if !text.is_empty() {
-                    bar.find_from_cursor_or_start();
-                }
-            });
-        }
-
-        {
-            let bar = self.clone();
-            self.find_entry.connect_activate(move |_| {
-                bar.find_next();
-            });
-        }
-
-        {
-            let key_ctrl = gtk::EventControllerKey::new();
-            let bar = self.clone();
-            key_ctrl.connect_key_pressed(move |_, key, _, mods| {
-                if key == gdk::Key::Return && mods.contains(gdk::ModifierType::SHIFT_MASK) {
-                    bar.find_previous();
-                    return gtk::glib::Propagation::Stop;
-                }
-                if key == gdk::Key::Escape {
-                    bar.close_bar();
-                    return gtk::glib::Propagation::Stop;
-                }
-                gtk::glib::Propagation::Proceed
-            });
-            self.find_entry.add_controller(key_ctrl);
-        }
-
-        {
-            let key_ctrl = gtk::EventControllerKey::new();
-            let bar = self.clone();
-            key_ctrl.connect_key_pressed(move |_, key, _, _| {
-                if key == gdk::Key::Escape {
-                    bar.close_bar();
-                    return gtk::glib::Propagation::Stop;
-                }
-                gtk::glib::Propagation::Proceed
-            });
-            self.replace_entry.add_controller(key_ctrl);
-        }
-
-        {
-            let bar = self.clone();
-            self.replace_entry.connect_activate(move |_| {
-                bar.replace_current();
-            });
-        }
-
-        {
-            let bar = self.clone();
-            self.prev_btn.connect_clicked(move |_| bar.find_previous());
-        }
-        {
-            let bar = self.clone();
-            self.next_btn.connect_clicked(move |_| bar.find_next());
-        }
-        {
-            let bar = self.clone();
-            self.replace_btn
-                .connect_clicked(move |_| bar.replace_current());
-        }
-        {
-            let bar = self.clone();
-            self.replace_all_btn
-                .connect_clicked(move |_| bar.replace_all());
-        }
-
-        {
-            let settings = self.search_settings.clone();
-            let bar = self.clone();
-            self.case_btn.connect_toggled(move |btn| {
-                settings.set_case_sensitive(btn.is_active());
-                bar.update_status();
-            });
-        }
-        {
-            let settings = self.search_settings.clone();
-            let bar = self.clone();
-            self.word_btn.connect_toggled(move |btn| {
-                settings.set_at_word_boundaries(btn.is_active());
-                bar.update_status();
-            });
-        }
-        {
-            let settings = self.search_settings.clone();
-            let bar = self.clone();
-            self.regex_btn.connect_toggled(move |btn| {
-                settings.set_regex_enabled(btn.is_active());
-                bar.update_status();
-            });
-        }
-
-        {
-            let bar = self.clone();
-            close_btn.connect_clicked(move |_| bar.close_bar());
-        }
-    }
-
     pub fn open(&self, with_replace: bool) {
         self.expand_replace_btn.set_active(with_replace);
         self.replace_row.set_visible(with_replace);
@@ -354,156 +210,5 @@ impl FindReplaceBar {
 
         *self.active_target.borrow_mut() = Some((buffer, view, ctx));
         self.update_status();
-    }
-
-    fn find_from_cursor_or_start(&self) {
-        let Some((buffer, view, ctx)) = self.active_target.borrow().clone() else {
-            return;
-        };
-        let start = if let Some((sel_start, _)) = buffer.selection_bounds() {
-            sel_start
-        } else {
-            buffer.iter_at_mark(&buffer.get_insert())
-        };
-        if let Some((mut m_start, m_end, _wrapped)) = ctx.forward(&start) {
-            buffer.select_range(&m_start, &m_end);
-            view.scroll_to_iter(&mut m_start, 0.2, false, 0.0, 0.0);
-        }
-        self.update_status();
-    }
-
-    pub fn find_next(&self) {
-        let Some((buffer, view, ctx)) = self.active_target.borrow().clone() else {
-            return;
-        };
-        let start = if let Some((_, sel_end)) = buffer.selection_bounds() {
-            sel_end
-        } else {
-            buffer.iter_at_mark(&buffer.get_insert())
-        };
-        if let Some((mut m_start, m_end, _wrapped)) = ctx.forward(&start) {
-            buffer.select_range(&m_start, &m_end);
-            view.scroll_to_iter(&mut m_start, 0.2, false, 0.0, 0.0);
-        }
-        self.update_status();
-    }
-
-    pub fn find_previous(&self) {
-        let Some((buffer, view, ctx)) = self.active_target.borrow().clone() else {
-            return;
-        };
-        let start = if let Some((sel_start, _)) = buffer.selection_bounds() {
-            sel_start
-        } else {
-            buffer.iter_at_mark(&buffer.get_insert())
-        };
-        if let Some((mut m_start, m_end, _wrapped)) = ctx.backward(&start) {
-            buffer.select_range(&m_start, &m_end);
-            view.scroll_to_iter(&mut m_start, 0.2, false, 0.0, 0.0);
-        }
-        self.update_status();
-    }
-
-    fn replace_current(&self) {
-        let Some((buffer, view, ctx)) = self.active_target.borrow().clone() else {
-            return;
-        };
-        let replacement = self.replace_entry.text().to_string();
-
-        if let Some((mut start, mut end)) = buffer.selection_bounds()
-            && ctx.occurrence_position(&start, &end) > 0
-        {
-            match ctx.replace(&mut start, &mut end, &replacement) {
-                Ok(()) => {
-                    if let Some((mut next_start, next_end, _)) = ctx.forward(&end) {
-                        buffer.select_range(&next_start, &next_end);
-                        view.scroll_to_iter(&mut next_start, 0.2, false, 0.0, 0.0);
-                    }
-                    self.update_status();
-                }
-                Err(error) => {
-                    self.match_label.set_text(&format!("Error: {error}"));
-                    self.match_label.add_css_class("error-label");
-                }
-            }
-            return;
-        }
-
-        // Not currently positioned on a match: jump to next match first.
-        self.find_next();
-    }
-
-    fn replace_all(&self) {
-        let Some((_, _, ctx)) = self.active_target.borrow().clone() else {
-            return;
-        };
-        let replacement = self.replace_entry.text().to_string();
-        match ctx.replace_all(&replacement) {
-            Ok(_) => self.update_status(),
-            Err(error) => {
-                self.match_label.set_text(&format!("Error: {error}"));
-                self.match_label.add_css_class("error-label");
-            }
-        }
-    }
-
-    fn update_status(&self) {
-        let query_empty = self.find_entry.text().is_empty();
-        let target_guard = self.active_target.borrow();
-        let (has_target, text, is_error, has_matches) = match target_guard.as_ref() {
-            Some((buffer, _, ctx)) => {
-                let err_msg = ctx.regex_error().map(|e| e.message().to_string());
-                let count = ctx.occurrences_count();
-                let pos = if let Some((start, end)) = buffer.selection_bounds() {
-                    ctx.occurrence_position(&start, &end)
-                } else {
-                    -1
-                };
-                let (label_text, is_err) =
-                    format_match_status(query_empty, err_msg.as_deref(), count, pos);
-                (true, label_text, is_err, count > 0 && !is_err)
-            }
-            None => (false, String::new(), false, false),
-        };
-
-        self.match_label.set_text(&text);
-        if is_error {
-            self.match_label.remove_css_class("dim-label");
-            self.match_label.add_css_class("error-label");
-        } else {
-            self.match_label.remove_css_class("error-label");
-            self.match_label.add_css_class("dim-label");
-        }
-
-        let nav_enabled = has_target && !query_empty && has_matches;
-        self.prev_btn.set_sensitive(nav_enabled);
-        self.next_btn.set_sensitive(nav_enabled);
-        self.replace_btn.set_sensitive(nav_enabled);
-        self.replace_all_btn.set_sensitive(nav_enabled);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::format_match_status;
-
-    #[test]
-    fn formats_find_match_status_cleanly() {
-        assert_eq!(format_match_status(true, None, 0, -1), ("".into(), false));
-        assert_eq!(
-            format_match_status(false, None, 0, -1),
-            ("0 matches".into(), false)
-        );
-        assert_eq!(
-            format_match_status(false, None, 5, -1),
-            ("5 matches".into(), false)
-        );
-        assert_eq!(
-            format_match_status(false, None, 5, 2),
-            ("2 of 5".into(), false)
-        );
-        let (msg, is_err) = format_match_status(false, Some("unclosed group"), 0, -1);
-        assert!(is_err);
-        assert!(msg.contains("unclosed group"));
     }
 }

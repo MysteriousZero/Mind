@@ -1,13 +1,18 @@
 pub mod app_menu;
 pub mod connection_switcher;
+mod connection_switcher_row;
 pub mod erd;
 pub mod find_replace_bar;
+mod find_replace_ops;
+mod find_replace_signals;
 pub mod header_bar;
 pub mod icon;
 pub mod results;
 pub mod results_history;
 mod results_history_lists;
 pub mod sql_completion_popup;
+mod sql_completion_popup_logic;
 pub mod sql_diagnostics_controller;
+mod sql_diagnostics_helpers;
 pub mod status_bar;
 pub mod view_menu;
