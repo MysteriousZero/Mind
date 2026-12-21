@@ -146,7 +146,7 @@ pub fn generate_palette_css(palette: &ColorPalette) -> String {
 
         // Dropdown trigger buttons and standard raised buttons/toggles
         css.push_str(
-            "button:not(.flat):not(.suggested-action):not(.destructive-action):not(.dbms-tab):not(.minimize):not(.maximize):not(.close):not(:checked), \
+            "button:not(.flat):not(.suggested-action):not(.destructive-action):not(.dbms-tab):not(.dbms-tab-muted):not(.minimize):not(.maximize):not(.close):not(:checked), \
              stackswitcher > button:not(:checked), \
              dropdown > button, \
              dropdown > button:backdrop, \
@@ -162,7 +162,7 @@ pub fn generate_palette_css(palette: &ColorPalette) -> String {
         css.push_str("}\n");
 
         css.push_str(
-            "button:not(.flat):not(.suggested-action):not(.destructive-action):not(.dbms-tab):not(.minimize):not(.maximize):not(.close):not(:checked):hover, \
+            "button:not(.flat):not(.suggested-action):not(.destructive-action):not(.dbms-tab):not(.dbms-tab-muted):not(.minimize):not(.maximize):not(.close):not(:checked):hover, \
              stackswitcher > button:not(:checked):hover, \
              dropdown > button:hover { background-image: none; border-color: alpha(currentColor, 0.34); }\n",
         );
