@@ -20,7 +20,7 @@ pub fn show_mongo_connection_dialog(
     initial_error: Option<&str>,
     registry: Arc<DriverRegistry>,
     on_save_profile: impl FnOnce(Option<&str>, ConnectionConfig) + 'static,
-    on_connected: impl FnOnce(PostgresDialogResult) + 'static,
+    on_connected: impl FnOnce(PostgresDialogResult, bool) + 'static,
 ) {
     let dialog_title = if initial.is_some() {
         "MongoDB Connection Profile"
@@ -130,8 +130,9 @@ pub fn show_mongo_connection_dialog(
                 }
                 dialog_save.close();
                 if let Some(cb) = on_save_cb.borrow_mut().take() {
-                    cb(custom_name.as_deref(), config);
+                    cb(custom_name.as_deref(), config.clone());
                 }
+                let _ = form.cleanup_replaced_secret(&config);
             }
             Err(err) => show_feedback(&err, true),
         });
@@ -201,15 +202,26 @@ pub fn show_mongo_connection_dialog(
 
             spawn_connect_task(&dialog, registry.clone(), config, move |res| match res {
                 Ok(backend) => {
-                    let _ =
-                        form_done.sync_keyring(custom_name.as_deref(), &cfg_done, remember_active);
+                    if let Err(err) =
+                        form_done.sync_keyring(custom_name.as_deref(), &cfg_done, remember_active)
+                    {
+                        set_busy_done(false, "Connect", "Test Connection");
+                        show_feedback_done(
+                            &format!("Connected, but failed to update OS keyring: {err}"),
+                            true,
+                        );
+                        return;
+                    }
                     dialog_done.close();
                     if let Some(cb) = on_connected_done.borrow_mut().take() {
-                        cb(PostgresDialogResult {
-                            custom_name,
-                            config: cfg_done,
-                            backend,
-                        });
+                        cb(
+                            PostgresDialogResult {
+                                custom_name,
+                                config: cfg_done,
+                                backend,
+                            },
+                            remember_active,
+                        );
                     }
                 }
                 Err(error) => {

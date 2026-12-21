@@ -11,7 +11,18 @@ use std::path::Path;
 use std::rc::Rc;
 
 pub fn format_profile_subtitle(profile: &ConnectionProfile) -> String {
-    if matches!(profile.driver.as_str(), "postgres" | "mysql" | "mongodb") {
+    if profile.driver == "mongodb" {
+        let cfg = profile.to_connection_config();
+        if let Some(uri) = cfg.param("uri").map(str::trim).filter(|u| !u.is_empty()) {
+            return crate::db::backend::sanitize_uri_credentials(uri);
+        }
+        return cfg
+            .param("host")
+            .filter(|h| !h.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| profile.path.clone());
+    }
+    if matches!(profile.driver.as_str(), "postgres" | "mysql") {
         let cfg = profile.to_connection_config();
         return cfg
             .param("host")

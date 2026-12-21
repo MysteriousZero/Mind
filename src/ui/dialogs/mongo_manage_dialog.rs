@@ -42,7 +42,7 @@ pub fn show_mongo_manage_dialog(parent: &ApplicationWindow, on_execute: impl Fn(
                 dlg.close();
                 on_exec(format!(
                     "db.createCollection(\"{}\")",
-                    name.replace('"', "\\\"")
+                    escape_mql_string(&name)
                 ));
             }
         });
@@ -80,8 +80,8 @@ pub fn show_mongo_manage_dialog(parent: &ApplicationWindow, on_execute: impl Fn(
                 dlg.close();
                 on_exec(format!(
                     "db.\"{}\".renameCollection(\"{}\")",
-                    old.replace('"', "\\\""),
-                    new.replace('"', "\\\"")
+                    escape_mql_string(&old),
+                    escape_mql_string(&new)
                 ));
             }
         });
@@ -111,7 +111,7 @@ pub fn show_mongo_manage_dialog(parent: &ApplicationWindow, on_execute: impl Fn(
             alert.choose(Some(&win), None::<&gtk::gio::Cancellable>, move |res| {
                 if res == Ok(1) {
                     dlg_c.close();
-                    on_exec(format!("db.\"{}\".drop()", name.replace('"', "\\\"")));
+                    on_exec(format!("db.\"{}\".drop()", escape_mql_string(&name)));
                 }
             });
         });
@@ -162,7 +162,7 @@ pub fn show_mongo_manage_dialog(parent: &ApplicationWindow, on_execute: impl Fn(
                 };
                 on_exec(format!(
                     "db.\"{}\".createIndex({keys}{opts})",
-                    coll.replace('"', "\\\"")
+                    escape_mql_string(&coll)
                 ));
             }
         });
@@ -194,8 +194,8 @@ pub fn show_mongo_manage_dialog(parent: &ApplicationWindow, on_execute: impl Fn(
                     dlg_c.close();
                     on_exec(format!(
                         "db.\"{}\".dropIndex(\"{}\")",
-                        coll.replace('"', "\\\""),
-                        name.replace('"', "\\\"")
+                        escape_mql_string(&coll),
+                        escape_mql_string(&name)
                     ));
                 }
             });
@@ -218,4 +218,8 @@ fn section_label(text: &str) -> Label {
     l.add_css_class("heading");
     l.set_xalign(0.0);
     l
+}
+
+fn escape_mql_string(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
 }

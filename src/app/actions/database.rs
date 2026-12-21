@@ -225,17 +225,18 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 move |custom_name, cfg| {
                     ctx_save.save_profile(orig_for_save.as_deref(), custom_name, &cfg);
                 },
-                move |res| {
+                move |res, save_conn| {
                     let ctx_switch = ctx_conn.clone();
                     confirm_if_in_transaction(
                         &ctx_conn.window,
                         &ctx_conn.state,
                         &ctx_conn.status,
                         move || {
-                            ctx_switch.activate_backend(
+                            ctx_switch.activate_backend_with_save(
                                 res.custom_name.as_deref(),
                                 &res.config,
                                 res.backend,
+                                save_conn,
                             );
                         },
                     );

@@ -1,4 +1,7 @@
-use super::keyring::{attach_ca_picker, attach_forget_handler, sync_mongo_keyring_secret};
+use super::keyring::{
+    attach_ca_picker, attach_forget_handler, cleanup_replaced_mongo_secret,
+    sync_mongo_keyring_secret,
+};
 use super::layout::attach_grid_rows;
 use crate::db::backend::ConnectionConfig;
 use crate::db::keyring;
@@ -295,13 +298,20 @@ impl MongoForm {
         if !self.keyring_available {
             return Ok(());
         }
-        sync_mongo_keyring_secret(
-            remember,
-            self.has_stored_secret.get(),
+        sync_mongo_keyring_secret(remember, self.has_stored_secret.get(), name, config)
+    }
+
+    pub(crate) fn cleanup_replaced_secret(
+        &self,
+        new_config: &ConnectionConfig,
+    ) -> Result<(), String> {
+        if !self.keyring_available {
+            return Ok(());
+        }
+        cleanup_replaced_mongo_secret(
             self.original_key.as_deref(),
             self.original_user.as_deref(),
-            name,
-            config,
+            new_config,
         )
     }
 

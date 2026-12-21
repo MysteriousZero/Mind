@@ -465,11 +465,18 @@ pub fn show_connect_dialog(
                                 true,
                             );
                         } else if cfg_done.driver == "mongodb" {
-                            let _ = mongo_form_done.sync_keyring(
+                            if let Err(err) = mongo_form_done.sync_keyring(
                                 custom_name.as_deref(),
                                 &cfg_done,
                                 true,
-                            );
+                            ) {
+                                set_busy_done(false, "Connect", "Test Connection");
+                                show_feedback_done(
+                                    &format!("Connected, but failed to update OS keyring: {err}"),
+                                    true,
+                                );
+                                return;
+                            }
                         } else {
                             let _ =
                                 pg_form_done.sync_keyring(custom_name.as_deref(), &cfg_done, true);

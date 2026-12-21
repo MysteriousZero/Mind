@@ -9,23 +9,12 @@ use std::rc::Rc;
 pub(crate) fn sync_mongo_keyring_secret(
     remember: bool,
     had_stored_secret: bool,
-    original_key: Option<&str>,
-    original_user: Option<&str>,
     custom_name: Option<&str>,
     config: &ConnectionConfig,
 ) -> Result<(), String> {
     let new_key = config.connection_key();
     let new_user = config.param("user").map(str::trim).unwrap_or("");
     let password = config.param("password").unwrap_or("");
-
-    let endpoint_changed =
-        original_key.is_some_and(|k| k != new_key) || original_user.is_some_and(|u| u != new_user);
-    if endpoint_changed
-        && let (Some(old_key), Some(old_user)) = (original_key, original_user)
-        && !old_user.is_empty()
-    {
-        let _ = keyring::delete_password(old_key, old_user);
-    }
 
     if remember && !password.is_empty() && !new_user.is_empty() {
         let display = custom_name
@@ -37,6 +26,24 @@ pub(crate) fn sync_mongo_keyring_secret(
         keyring::store_password(&new_key, new_user, &label, password)?;
     } else if !remember && had_stored_secret && !new_user.is_empty() {
         keyring::delete_password(&new_key, new_user)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn cleanup_replaced_mongo_secret(
+    original_key: Option<&str>,
+    original_user: Option<&str>,
+    new_config: &ConnectionConfig,
+) -> Result<(), String> {
+    let new_key = new_config.connection_key();
+    let new_user = new_config.param("user").map(str::trim).unwrap_or("");
+    let endpoint_changed =
+        original_key.is_some_and(|k| k != new_key) || original_user.is_some_and(|u| u != new_user);
+    if endpoint_changed
+        && let (Some(old_key), Some(old_user)) = (original_key, original_user)
+        && !old_user.is_empty()
+    {
+        keyring::delete_password(old_key, old_user)?;
     }
     Ok(())
 }
