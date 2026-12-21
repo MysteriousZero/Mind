@@ -40,13 +40,21 @@ impl TargetMaintenanceKind {
         }
     }
 
-    fn guidance(self, is_postgres: bool) -> &'static str {
+    fn guidance(self, driver_id: &str) -> &'static str {
+        let is_postgres = driver_id == "postgres";
+        let is_mysql = driver_id == "mysql";
         match self {
             Self::Analyze => {
                 "Updates planner statistics so the query optimizer chooses accurate plans."
             }
+            Self::Vacuum if is_mysql => {
+                "Runs OPTIMIZE TABLE to reclaim unused space and defragment storage. Causes an implicit commit and cannot run inside an active transaction."
+            }
             Self::Vacuum => {
                 "Reclaims storage space. VACUUM cannot run inside a transaction block and may require table ownership or elevated privileges."
+            }
+            Self::VacuumAnalyze if is_mysql => {
+                "Runs OPTIMIZE TABLE followed by ANALYZE TABLE. Causes an implicit commit and cannot run inside an active transaction."
             }
             Self::VacuumAnalyze => {
                 "Reclaims storage space and updates planner statistics. Cannot run inside a transaction block."
@@ -54,13 +62,16 @@ impl TargetMaintenanceKind {
             Self::Reindex if is_postgres => {
                 "Rebuilds indexes. Acquires heavy locks unless CONCURRENTLY is enabled (REINDEX DATABASE and CONCURRENTLY cannot run inside a transaction block)."
             }
+            Self::Reindex if is_mysql => {
+                "Runs OPTIMIZE TABLE to rebuild table and index storage. Causes an implicit commit and cannot run inside an active transaction."
+            }
             Self::Reindex => "Rebuilds SQLite indexes. Acquires an exclusive write lock.",
         }
     }
 
-    fn allows_table_target(self, is_postgres: bool) -> bool {
+    fn allows_table_target(self, driver_id: &str) -> bool {
         match self {
-            Self::Vacuum => is_postgres,
+            Self::Vacuum => driver_id == "postgres" || driver_id == "mysql",
             Self::Analyze | Self::VacuumAnalyze | Self::Reindex => true,
         }
     }
@@ -125,9 +136,11 @@ fn execute_maintenance_op(
     };
 
     let is_postgres = session.driver_id() == "postgres";
+    let is_mysql = session.driver_id() == "mysql";
     if session.in_transaction()
         && let Some(msg) = format_tx_guard_error(&op)
         && (is_postgres
+            || is_mysql
             || matches!(
                 op,
                 MaintenanceOperation::Vacuum { .. } | MaintenanceOperation::VacuumAnalyze { .. }
@@ -184,11 +197,13 @@ fn show_target_maintenance_dialog(
     schema_panel: &SchemaBrowserPanel,
     kind: TargetMaintenanceKind,
 ) {
-    let is_postgres = state
+    let driver_id = state
         .session
         .borrow()
         .as_ref()
-        .is_some_and(|s| s.driver_id() == "postgres");
+        .map(|s| s.driver_id())
+        .unwrap_or("sqlite");
+    let is_postgres = driver_id == "postgres";
 
     let dialog = Window::builder()
         .title(kind.title())
@@ -204,14 +219,14 @@ fn show_target_maintenance_dialog(
     content.set_margin_start(16);
     content.set_margin_end(16);
 
-    let info_label = Label::new(Some(kind.guidance(is_postgres)));
+    let info_label = Label::new(Some(kind.guidance(driver_id)));
     info_label.set_xalign(0.0);
     info_label.set_wrap(true);
     info_label.add_css_class("dim-label");
     content.append(&info_label);
 
     let mut targets = vec!["Entire Database".to_string()];
-    if kind.allows_table_target(is_postgres)
+    if kind.allows_table_target(driver_id)
         && let Some(snapshot) = schema_panel.current_schema()
     {
         for tbl in snapshot.tables {

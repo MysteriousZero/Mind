@@ -12,6 +12,7 @@ use std::rc::Rc;
 pub fn driver_display_label(driver: &str) -> &'static str {
     match driver {
         "postgres" => "PostgreSQL",
+        "mysql" => "MySQL",
         "sqlite" => "SQLite",
         _ => "Database",
     }
@@ -352,5 +353,6 @@ mod tests {
         assert!(profile_matches_query(&profile, "postgresql"));
         assert!(profile_matches_query(&profile, "db.internal"));
         assert!(!profile_matches_query(&profile, "sqlite"));
+        assert_eq!(super::driver_display_label("mysql"), "MySQL");
     }
 }

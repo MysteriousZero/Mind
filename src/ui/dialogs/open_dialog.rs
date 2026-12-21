@@ -11,7 +11,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 pub fn format_profile_subtitle(profile: &ConnectionProfile) -> String {
-    if profile.driver == "postgres" {
+    if profile.driver == "postgres" || profile.driver == "mysql" {
         let cfg = profile.to_connection_config();
         return cfg
             .param("host")
@@ -141,7 +141,7 @@ pub fn show_open_connection_dialog(
                 row_box.set_margin_top(8);
                 row_box.set_margin_bottom(8);
 
-                let icon_name = if profile.driver == "postgres" {
+                let icon_name = if profile.driver == "postgres" || profile.driver == "mysql" {
                     "database"
                 } else {
                     "file-text"
@@ -304,5 +304,17 @@ mod tests {
             last_opened_at: String::new(),
         };
         assert_eq!(format_profile_subtitle(&sqlite), "/tmp/work/shop");
+
+        let mysql = ConnectionProfile {
+            id: 3,
+            key: "mysql://mysql.acme.com:3306/shop".into(),
+            name: "prod-mysql".into(),
+            path: "mysql://mysql.acme.com:3306/shop".into(),
+            driver: "mysql".into(),
+            config_text: "host=mysql.acme.com\nport=3306\ndatabase=shop\nuser=app".into(),
+            pinned: false,
+            last_opened_at: String::new(),
+        };
+        assert_eq!(format_profile_subtitle(&mysql), "mysql.acme.com");
     }
 }

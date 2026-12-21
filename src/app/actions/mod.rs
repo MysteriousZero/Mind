@@ -177,10 +177,10 @@ pub fn install_all(ctx: InstallActionsContext<'_>) {
                 }
                 None if showing_diagnostic.replace(false) => {
                     if let Some(active) = session.borrow().as_ref() {
-                        let label = if active.driver_id() == "postgres" {
-                            "PostgreSQL database connected"
-                        } else {
-                            "SQLite database connected"
+                        let label = match active.driver_id() {
+                            "postgres" => "PostgreSQL database connected",
+                            "mysql" => "MySQL database connected",
+                            _ => "SQLite database connected",
                         };
                         status.set_text(label);
                     } else {
