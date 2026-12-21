@@ -1,6 +1,6 @@
 mod app;
-mod db;
-mod services;
+use mind::db;
+use mind::services;
 mod ui;
 
 fn main() {

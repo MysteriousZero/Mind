@@ -2,14 +2,14 @@
 mod backup;
 #[path = "live_tests_helpers.rs"]
 mod helpers;
-#[cfg(test)]
 #[path = "live_tests_unit.rs"]
 mod unit_tests;
 
-use crate::db::backend::{CsvImportRequest, InspectionReportKind, MaintenanceOperation};
-use crate::db::query::{CellValue, RowLocator, SortDirection, TableQuery};
-use crate::db::registry::DriverRegistry;
-use helpers::{SqlCleanupGuard, start_postgres_test_target, unique_test_suffix};
+use crate::common::test_helpers::{SqlCleanupGuard, unique_test_suffix};
+use helpers::start_postgres_test_target;
+use mind::db::backend::{CsvImportRequest, InspectionReportKind, MaintenanceOperation};
+use mind::db::query::{CellValue, RowLocator, SortDirection, TableQuery};
+use mind::db::registry::DriverRegistry;
 
 #[test]
 fn live_postgres_end_to_end_suite() {

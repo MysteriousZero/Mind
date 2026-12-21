@@ -1,10 +1,10 @@
 use super::helpers::{
-    MongoCleanupGuard, TempArtifactGuard, should_run_mongo_backup_restore, unique_test_suffix,
-    validate_external_mongo_uri,
+    MongoCleanupGuard, should_run_mongo_backup_restore, validate_external_mongo_uri,
 };
-use crate::db::backend::{ConnectionConfig, DatabaseBackend};
-use crate::db::query::{CellValue, TableQuery};
-use crate::db::registry::DriverRegistry;
+use crate::common::test_helpers::{TempArtifactGuard, env_flag_enabled, unique_test_suffix};
+use mind::db::backend::{ConnectionConfig, DatabaseBackend};
+use mind::db::query::{CellValue, TableQuery};
+use mind::db::registry::DriverRegistry;
 use testcontainers_modules::testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers_modules::testcontainers::runners::SyncRunner;
 use testcontainers_modules::testcontainers::{Container, GenericImage, ImageExt};
@@ -102,9 +102,7 @@ fn start_mongo_rs_test_target() -> Option<MongoRsTestTarget> {
     if let Ok(uri) = std::env::var("MIND_TEST_MONGODB_RS_URL") {
         let trimmed = uri.trim();
         if !trimmed.is_empty() {
-            let allow_external = std::env::var("MIND_TEST_ALLOW_EXTERNAL_DB")
-                .ok()
-                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            let allow_external = env_flag_enabled("MIND_TEST_ALLOW_EXTERNAL_DB");
             let validated = validate_external_mongo_uri(trimmed, allow_external)
                 .expect("invalid MIND_TEST_MONGODB_RS_URL");
             return Some(MongoRsTestTarget::External(
@@ -113,10 +111,7 @@ fn start_mongo_rs_test_target() -> Option<MongoRsTestTarget> {
         }
     }
 
-    let use_containers = std::env::var("MIND_TEST_CONTAINERS")
-        .ok()
-        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-    if !use_containers {
+    if !env_flag_enabled("MIND_TEST_CONTAINERS") {
         return None;
     }
 
