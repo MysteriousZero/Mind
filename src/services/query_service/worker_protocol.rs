@@ -183,11 +183,30 @@ mod tests {
         let backend = DriverRegistry::with_builtin_drivers()
             .connect(&ConnectionConfig::sqlite(":memory:"))
             .expect("connect in-memory sqlite");
-        let cancel_flag = AtomicBool::new(false);
-        let Err(err) = execute_batch_with_cancel(&*backend, &[], &cancel_flag) else {
-            panic!("empty batch should return an error");
-        };
-        assert_eq!(err.0, 0);
-        assert!(matches!(err.1, DbError::InvalidOperation(_)));
+        for cancelled in [false, true] {
+            let cancel_flag = AtomicBool::new(cancelled);
+            let Err((index, DbError::InvalidOperation(message))) =
+                execute_batch_with_cancel(&*backend, &[], &cancel_flag)
+            else {
+                panic!("empty batch should be invalid even when cancelled={cancelled}");
+            };
+            assert_eq!(index, 0, "no statement was executed");
+            assert_eq!(message, "Batch must contain at least one statement.");
+        }
+    }
+
+    #[test]
+    fn one_statement_returning_no_rows_is_a_valid_batch() {
+        let backend = DriverRegistry::with_builtin_drivers()
+            .connect(&ConnectionConfig::sqlite(":memory:"))
+            .expect("connect in-memory sqlite");
+        let statements = [("SELECT 1 WHERE 0".into(), Vec::new())];
+        let outcome = execute_batch_with_cancel(&*backend, &statements, &AtomicBool::new(false))
+            .expect("a statement with no result rows still counts");
+
+        assert_eq!(outcome.total_statements, 1);
+        assert!(outcome.last_result.rows.is_empty());
+        assert_eq!(outcome.summaries.len(), 1);
+        assert_eq!(outcome.summaries[0].row_count, Some(0));
     }
 }

@@ -13,6 +13,70 @@ use mind::db::registry::DriverRegistry;
 use replica_set::verify_mongo_backup_restore;
 
 #[test]
+fn live_mongodb_data_browser_search_treats_metacharacters_as_literals() {
+    let Some(target) = start_mongo_test_target() else {
+        eprintln!(
+            "SKIPPED MongoDB Data Browser search: set MIND_TEST_CONTAINERS=1 or configure a disposable MongoDB target"
+        );
+        return;
+    };
+    let cfg = target.config();
+    let backend = DriverRegistry::with_builtin_drivers()
+        .connect(cfg)
+        .expect("connect live mongodb");
+    let coll = format!("mind_it_{}_search", unique_test_suffix());
+    let _cleanup_guard = MongoCleanupGuard {
+        config: cfg.clone(),
+        collections: vec![coll.clone()],
+    };
+
+    backend
+        .execute_with_params(
+            &format!(
+                r#"db.{coll}.insertMany([
+                    {{"_id": "literal", "title": "Annual REPORT.v1 archive", "visible": true}},
+                    {{"_id": "wildcard-decoy", "title": "Annual REPORTXv1 archive", "visible": true}},
+                    {{"_id": "hidden", "title": "Annual REPORT.v1 archive", "visible": false}}
+                ])"#
+            ),
+            &[],
+        )
+        .expect("insert search fixtures");
+
+    let mut query = TableQuery {
+        table_name: coll,
+        limit: 10,
+        offset: 0,
+        sort_column: None,
+        sort_direction: None,
+        filter_where: None,
+        search_text: Some("  report.v1  ".into()),
+    };
+    let page = backend
+        .fetch_table_rows(&query)
+        .expect("search for literal text without a filter");
+    assert_eq!(page.total_rows, 2);
+    assert_eq!(page.result.rows.len(), 2);
+
+    query.filter_where = Some(r#"{"visible": true}"#.into());
+    let page = backend
+        .fetch_table_rows(&query)
+        .expect("combine literal search with an explicit filter");
+    assert_eq!(page.total_rows, 1);
+    let id_column = page
+        .result
+        .columns
+        .iter()
+        .position(|column| column == "_id")
+        .expect("result contains the document ID");
+    assert_eq!(page.result.rows.len(), 1);
+    assert_eq!(
+        page.result.rows[0][id_column],
+        CellValue::Text("literal".into())
+    );
+}
+
+#[test]
 fn live_mongodb_end_to_end_suite() {
     let Some(target) = start_mongo_test_target() else {
         return;

@@ -267,4 +267,18 @@ mod tests {
         );
         assert_eq!(escape_regex_literal("plain_text-123"), "plain_text-123");
     }
+
+    #[test]
+    fn treats_existing_backslashes_as_literal_search_text() {
+        assert_eq!(
+            escape_regex_literal(r"C:\資料\report\.[1]"),
+            r"C:\\資料\\report\\\.\[1\]"
+        );
+    }
+
+    #[test]
+    fn preserves_empty_and_unicode_search_text() {
+        assert_eq!(escape_regex_literal(""), "");
+        assert_eq!(escape_regex_literal("café 資料 🧪 /-"), "café 資料 🧪 /-");
+    }
 }
