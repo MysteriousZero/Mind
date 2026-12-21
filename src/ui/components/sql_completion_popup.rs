@@ -174,8 +174,9 @@ pub fn attach(
             let query = if is_mql {
                 use crate::services::mql::{BuiltinMqlLanguageProvider, MqlLanguageProvider};
                 let prefix_start = before_cursor
-                    .rfind(|c: char| !c.is_alphanumeric() && c != '_')
-                    .map_or(0, |i| i + 1);
+                    .char_indices()
+                    .rfind(|&(_, c)| !c.is_alphanumeric() && c != '_')
+                    .map_or(0, |(i, c)| i + c.len_utf8());
                 let prefix = before_cursor[prefix_start..].to_string();
                 let items = BuiltinMqlLanguageProvider
                     .complete(&prefix, schema.borrow().as_ref())

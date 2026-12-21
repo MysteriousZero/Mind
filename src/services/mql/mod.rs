@@ -89,6 +89,59 @@ pub fn format_mql(source: &str) -> String {
             continue;
         }
 
+        if b == b'/' {
+            if bytes.get(i + 1) == Some(&b'/') {
+                while i < bytes.len() {
+                    let ch = source[i..].chars().next().unwrap_or('\n');
+                    out.push(ch);
+                    i += ch.len_utf8();
+                    if ch == '\n' {
+                        push_indent(&mut out, indent);
+                        break;
+                    }
+                }
+                continue;
+            }
+            if bytes.get(i + 1) == Some(&b'*') {
+                out.push_str("/*");
+                i += 2;
+                while i < bytes.len() {
+                    if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                        out.push_str("*/");
+                        i += 2;
+                        break;
+                    }
+                    let ch = source[i..].chars().next().unwrap_or(' ');
+                    out.push(ch);
+                    i += ch.len_utf8();
+                }
+                continue;
+            }
+            // Regex literal `/pattern/flags`
+            out.push('/');
+            i += 1;
+            while i < bytes.len() {
+                let ch = source[i..].chars().next().unwrap_or('/');
+                out.push(ch);
+                i += ch.len_utf8();
+                if ch == '\\' && i < bytes.len() {
+                    if let Some(esc) = source[i..].chars().next() {
+                        out.push(esc);
+                        i += esc.len_utf8();
+                    }
+                    continue;
+                }
+                if ch == '/' {
+                    while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+                        out.push(bytes[i] as char);
+                        i += 1;
+                    }
+                    break;
+                }
+            }
+            continue;
+        }
+
         if b.is_ascii_whitespace() {
             if !out.ends_with([' ', '\n', '(', '[', '{']) {
                 out.push(' ');
@@ -201,7 +254,7 @@ pub fn suggest_mql_completions(
             if needle.is_empty() || table.name.to_ascii_lowercase().starts_with(&needle) {
                 items.push(MqlCompletionItem {
                     label: table.name.clone(),
-                    insert_text: table.name.clone(),
+                    insert_text: format_mql_collection_member(&table.name),
                     detail: "Collection".into(),
                 });
             }
@@ -219,6 +272,23 @@ pub fn suggest_mql_completions(
     }
 
     items
+}
+
+fn is_valid_mql_ident(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == b'_' || first == b'$')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$')
+}
+
+fn format_mql_collection_member(name: &str) -> String {
+    if is_valid_mql_ident(name) {
+        name.to_string()
+    } else {
+        format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\""))
+    }
 }
 
 #[cfg(test)]
