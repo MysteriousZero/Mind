@@ -358,19 +358,16 @@ button.dbms-tab {
     background: transparent;
     box-shadow: none;
     border: 1px solid transparent;
-    opacity: 0.78;
 }
 
 button.dbms-tab:hover {
     background-color: alpha(currentColor, 0.06);
-    opacity: 1.0;
 }
 
 button.dbms-tab:checked {
     background-color: @card_bg_color;
     border-color: alpha(@accent_color, 0.45);
     box-shadow: 0 1px 3px alpha(#000000, 0.12);
-    opacity: 1.0;
     font-weight: 600;
 }
 
