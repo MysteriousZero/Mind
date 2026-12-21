@@ -39,3 +39,33 @@ jobs:
 
       - name: Run unit tests
         run: cargo test
+
+  mongodb-integration:
+    name: MongoDB Live Integration Tests
+    runs-on: ubuntu-26.04
+    container:
+      image: ghcr.io/samsterzero/mind-ci:latest
+      options: -v /var/run/docker.sock:/var/run/docker.sock
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v6
+        with:
+          path: |
+            /usr/local/cargo/registry/index/
+            /usr/local/cargo/registry/cache/
+            /usr/local/cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Verify Docker socket access
+        run: test -S /var/run/docker.sock && ls -la /var/run/docker.sock
+
+      - name: Run live MongoDB integration tests
+        env:
+          MIND_TEST_CONTAINERS: "1"
+        run: cargo test live_mongodb_end_to_end_suite -- --nocapture

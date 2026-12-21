@@ -5,15 +5,23 @@ use gtk::prelude::*;
 use sourceview5::prelude::*;
 use sourceview5::{Buffer, LanguageManager, StyleSchemeManager, View};
 
+pub(super) fn set_buffer_language(buffer: &Buffer, is_mql: bool) {
+    let language_manager = LanguageManager::new();
+    let lang = if is_mql {
+        language_manager
+            .language("js")
+            .or_else(|| language_manager.language("json"))
+    } else {
+        language_manager.language("sql")
+    };
+    buffer.set_language(lang.as_ref());
+    buffer.set_highlight_syntax(lang.is_some());
+}
+
 pub(super) fn create_sql_buffer(scheme_name: &str) -> Buffer {
     let buffer = Buffer::new(None);
     buffer.set_highlight_matching_brackets(true);
-
-    let language_manager = LanguageManager::new();
-    if let Some(language) = language_manager.language("sql") {
-        buffer.set_language(Some(&language));
-        buffer.set_highlight_syntax(true);
-    }
+    set_buffer_language(&buffer, false);
 
     let style_manager = StyleSchemeManager::new();
     if let Some(scheme) = style_manager.scheme(scheme_name) {

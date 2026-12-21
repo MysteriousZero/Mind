@@ -259,17 +259,28 @@ fn delete_by_attributes(attrs: &HashMap<String, String>) -> Result<(), String> {
     all_items.extend(locked);
 
     for item in all_items {
-        let _ = conn.call_sync(
-            Some(SECRETS_BUS_NAME),
-            item.as_str(),
-            ITEM_IFACE,
-            "Delete",
-            None,
-            None,
-            gio::DBusCallFlags::NONE,
-            DBUS_TIMEOUT_MS,
-            None::<&gio::Cancellable>,
-        );
+        let reply = conn
+            .call_sync(
+                Some(SECRETS_BUS_NAME),
+                item.as_str(),
+                ITEM_IFACE,
+                "Delete",
+                None,
+                None,
+                gio::DBusCallFlags::NONE,
+                DBUS_TIMEOUT_MS,
+                None::<&gio::Cancellable>,
+            )
+            .map_err(|err| format!("Failed to delete password from OS keyring: {err}"))?;
+
+        let prompt_path = reply
+            .child_value(0)
+            .get::<ObjectPath>()
+            .map(|p| p.as_str().to_string())
+            .unwrap_or_else(|| "/".to_string());
+        if prompt_path != "/" {
+            return Err("OS keyring is locked and requires unlocking before deleting.".to_string());
+        }
     }
     Ok(())
 }

@@ -8,6 +8,8 @@ use crate::db::backend::BackendCapabilities;
 use crate::db::connections::ConnectionProfile;
 use crate::ui::components::connection_switcher::ConnectionSwitcher;
 use crate::ui::dialogs::connect_dialog::show_connect_dialog;
+use crate::ui::dialogs::mongo_dialog::show_mongo_connection_dialog;
+use crate::ui::dialogs::mongo_manage_dialog::show_mongo_manage_dialog;
 use crate::ui::dialogs::mysql_dialog::show_mysql_connection_dialog;
 use crate::ui::dialogs::open_dialog::show_open_connection_dialog;
 use crate::ui::dialogs::postgres_dialog::show_postgres_connection_dialog;
@@ -91,6 +93,7 @@ pub fn sync_execution_actions(
     set_enabled("db-backup", connected && cap.backup_restore && !running);
     set_enabled("db-restore", connected && cap.backup_restore && !running);
     set_enabled("db-import-csv", connected && cap.csv_import && !running);
+    set_enabled("mongo-manage", connected && !running);
     set_enabled("run-query", connected && !running && has_tabs);
     set_enabled("run-all-queries", connected && !running && has_tabs);
     set_enabled(
@@ -202,22 +205,87 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
         }
     };
 
+    let open_mongo_dialog = {
+        move |ctx: &ConnectionUiContext,
+              original_key: Option<String>,
+              initial_name: Option<String>,
+              initial_cfg,
+              initial_error: Option<String>| {
+            let ctx_save = ctx.clone();
+            let ctx_conn = ctx.clone();
+            let orig_for_save = original_key.clone();
+            let registry = ctx.state.driver_registry.clone();
+
+            show_mongo_connection_dialog(
+                &ctx.window,
+                initial_name.as_deref(),
+                initial_cfg,
+                initial_error.as_deref(),
+                registry,
+                move |custom_name, cfg| {
+                    ctx_save.save_profile(orig_for_save.as_deref(), custom_name, &cfg);
+                },
+                move |res, save_conn| {
+                    let ctx_switch = ctx_conn.clone();
+                    confirm_if_in_transaction(
+                        &ctx_conn.window,
+                        &ctx_conn.state,
+                        &ctx_conn.status,
+                        move || {
+                            ctx_switch.activate_backend_with_save(
+                                res.custom_name.as_deref(),
+                                &res.config,
+                                res.backend,
+                                save_conn,
+                            );
+                        },
+                    );
+                },
+            );
+        }
+    };
+
     let open_profile = {
         let open_pg = open_pg_dialog;
         let open_mysql = open_mysql_dialog;
+        let open_mongo = open_mongo_dialog;
         move |ctx: &ConnectionUiContext, profile: &ConnectionProfile| {
-            if profile.driver == "postgres" || profile.driver == "mysql" {
-                let is_mysql = profile.driver == "mysql";
-                let driver_label = if is_mysql { "MySQL" } else { "PostgreSQL" };
+            if profile.driver == "postgres"
+                || profile.driver == "mysql"
+                || profile.driver == "mongodb"
+            {
+                let driver = profile.driver.as_str();
+                let driver_label = match driver {
+                    "mysql" => "MySQL",
+                    "mongodb" => "MongoDB",
+                    _ => "PostgreSQL",
+                };
                 let mut cfg = profile.to_connection_config();
                 let user = cfg.param("user").map(str::trim).unwrap_or("").to_string();
-                if !user.is_empty()
+                let can_auto_connect = if driver == "mongodb" {
+                    if !user.is_empty()
+                        && let Ok(Some(password)) =
+                            crate::db::keyring::lookup_password(&profile.key, &user)
+                    {
+                        cfg = cfg.with_param("password", password);
+                        true
+                    } else {
+                        user.is_empty()
+                    }
+                } else if !user.is_empty()
                     && let Ok(Some(password)) =
                         crate::db::keyring::lookup_password(&profile.key, &user)
                 {
                     cfg = cfg.with_param("password", password);
+                    true
+                } else {
+                    false
+                };
+
+                if can_auto_connect {
                     let ctx_switch = ctx.clone();
                     let profile_clone = profile.clone();
+                    let driver_owned = driver.to_string();
                     confirm_if_in_transaction(&ctx.window, &ctx.state, &ctx.status, move || {
                         ctx_switch
                             .status
@@ -243,22 +311,28 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                                 }
                                 Ok(Err(error)) => {
                                     ctx_done.status.set_text("Connection failed");
-                                    if is_mysql {
-                                        open_mysql(
+                                    match driver_owned.as_str() {
+                                        "mysql" => open_mysql(
                                             &ctx_done,
                                             Some(profile_clone.key.clone()),
                                             Some(profile_clone.name.clone()),
                                             Some(profile_clone.to_connection_config()),
                                             Some(error.to_string()),
-                                        );
-                                    } else {
-                                        open_pg(
+                                        ),
+                                        "mongodb" => open_mongo(
                                             &ctx_done,
                                             Some(profile_clone.key.clone()),
                                             Some(profile_clone.name.clone()),
                                             Some(profile_clone.to_connection_config()),
                                             Some(error.to_string()),
-                                        );
+                                        ),
+                                        _ => open_pg(
+                                            &ctx_done,
+                                            Some(profile_clone.key.clone()),
+                                            Some(profile_clone.name.clone()),
+                                            Some(profile_clone.to_connection_config()),
+                                            Some(error.to_string()),
+                                        ),
                                     }
                                     gtk::glib::ControlFlow::Break
                                 }
@@ -275,22 +349,28 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                     return;
                 }
 
-                if is_mysql {
-                    open_mysql(
+                match driver {
+                    "mysql" => open_mysql(
                         ctx,
                         Some(profile.key.clone()),
                         Some(profile.name.clone()),
                         Some(cfg),
                         None,
-                    );
-                } else {
-                    open_pg(
+                    ),
+                    "mongodb" => open_mongo(
                         ctx,
                         Some(profile.key.clone()),
                         Some(profile.name.clone()),
                         Some(cfg),
                         None,
-                    );
+                    ),
+                    _ => open_pg(
+                        ctx,
+                        Some(profile.key.clone()),
+                        Some(profile.name.clone()),
+                        Some(cfg),
+                        None,
+                    ),
                 }
             } else {
                 ctx.open_sqlite_path(std::path::Path::new(&profile.path), false);
@@ -308,6 +388,7 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
         let ctx_for_edit = ctx.clone();
         let open_pg = open_pg_dialog;
         let open_mysql = open_mysql_dialog;
+        let open_mongo = open_mongo_dialog;
         switcher.set_on_edit(move |profile| {
             if profile.driver == "postgres" {
                 open_pg(
@@ -319,6 +400,14 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 );
             } else if profile.driver == "mysql" {
                 open_mysql(
+                    &ctx_for_edit,
+                    Some(profile.key.clone()),
+                    Some(profile.name.clone()),
+                    Some(profile.to_connection_config()),
+                    None,
+                );
+            } else if profile.driver == "mongodb" {
+                open_mongo(
                     &ctx_for_edit,
                     Some(profile.key.clone()),
                     Some(profile.name.clone()),
@@ -425,6 +514,25 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                         );
                     }
                 },
+                {
+                    let ctx_mongo = ctx_for_connect.clone();
+                    move |res, save_conn| {
+                        let ctx_switch = ctx_mongo.clone();
+                        confirm_if_in_transaction(
+                            &ctx_mongo.window,
+                            &ctx_mongo.state,
+                            &ctx_mongo.status,
+                            move || {
+                                ctx_switch.activate_backend_with_save(
+                                    res.custom_name.as_deref(),
+                                    &res.config,
+                                    res.backend,
+                                    save_conn,
+                                );
+                            },
+                        );
+                    }
+                },
             );
         });
         window.add_action(&connect_action);
@@ -449,6 +557,93 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
         window.add_action(&close_action);
     }
 
+    // MongoDB collection & index management.
+    {
+        let mongo_manage_action = gio::SimpleAction::new("mongo-manage", None);
+        mongo_manage_action.set_enabled(false);
+        let win_m = window.clone();
+        let state_m = state.clone();
+        let status_m = actions_ctx.status.clone();
+        let schema_m = actions_ctx.schema_panel.clone();
+        let editor_m = editor_panel.clone();
+        let results_m = actions_ctx.results_panel.clone();
+        mongo_manage_action.connect_activate(move |_, _| {
+            let is_mongo = state_m
+                .session
+                .borrow()
+                .as_ref()
+                .is_some_and(|s| s.driver_id() == "mongodb");
+            if !is_mongo {
+                status_m.set_text("Connect to a MongoDB database to manage collections.");
+                return;
+            }
+            let opened_key = state_m.connection_key.borrow().clone();
+            let win_run = win_m.clone();
+            let state_run = state_m.clone();
+            let status_run = status_m.clone();
+            let schema_run = schema_m.clone();
+            let editor_run = editor_m.clone();
+            let results_run = results_m.clone();
+            show_mongo_manage_dialog(&win_m, move |cmd| {
+                let session_borrow = state_run.session.borrow();
+                let current_driver = session_borrow.as_ref().map(|s| s.driver_id());
+                let current_key = state_run.connection_key.borrow();
+                if let Err(msg) = verify_same_mongo_connection(
+                    opened_key.as_deref(),
+                    current_key.as_deref(),
+                    current_driver,
+                ) {
+                    status_run.set_text(msg);
+                    return;
+                }
+                let Some(session) = session_borrow.as_ref() else {
+                    return;
+                };
+                state_run.busy.set(true);
+                sync_execution_actions(
+                    &win_run,
+                    Some(session.capabilities()),
+                    true,
+                    state_run.has_tabs.get(),
+                );
+                status_run.set_text("Running MongoDB management command…");
+
+                let win_done = win_run.clone();
+                let state_done = state_run.clone();
+                let status_done = status_run.clone();
+                let schema_done = schema_run.clone();
+                let editor_done = editor_run.clone();
+                let results_done = results_run.clone();
+                session.execute_single(cmd, move |outcome| {
+                    state_done.busy.set(false);
+                    let caps = state_done
+                        .session
+                        .borrow()
+                        .as_ref()
+                        .map(|s| s.capabilities());
+                    sync_execution_actions(&win_done, caps, false, state_done.has_tabs.get());
+                    match outcome {
+                        Ok(res) => {
+                            results_done.show_query_result(
+                                &res.result,
+                                "MongoDB management operation completed",
+                            );
+                            if let Ok(snapshot) = res.schema {
+                                schema_done.refresh(&snapshot);
+                                editor_done.set_schema(Some(&snapshot));
+                            }
+                            status_done.set_text("MongoDB management operation completed");
+                        }
+                        Err(err) => {
+                            status_done.set_text(&format!("MongoDB operation failed: {err}"));
+                        }
+                    }
+                });
+            });
+        });
+        window.add_action(&mongo_manage_action);
+    }
+
     ctx.refresh_connections();
 
     // Recover the previous database workspace if enabled in preferences and exited while connected.
@@ -465,7 +660,9 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 .as_ref()
                 .and_then(|store| store.get_connection(&key_str).ok().flatten());
             if let Some(profile) = saved_profile
-                && (profile.driver == "postgres" || profile.driver == "mysql")
+                && (profile.driver == "postgres"
+                    || profile.driver == "mysql"
+                    || profile.driver == "mongodb")
             {
                 open_profile(&ctx, &profile);
             } else {
@@ -477,5 +674,55 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 }
             }
         }
+    }
+}
+
+fn verify_same_mongo_connection(
+    opened_key: Option<&str>,
+    current_key: Option<&str>,
+    current_driver: Option<&str>,
+) -> Result<(), &'static str> {
+    if current_driver != Some("mongodb") {
+        return Err("No active MongoDB connection.");
+    }
+    if opened_key.is_none() || opened_key != current_key {
+        return Err(
+            "Active MongoDB connection changed while the management dialog was open; operation cancelled.",
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::verify_same_mongo_connection;
+
+    #[test]
+    fn rejects_mongo_manage_command_when_connection_changes() {
+        assert!(
+            verify_same_mongo_connection(
+                Some("mongodb://host1/db1"),
+                Some("mongodb://host1/db1"),
+                Some("mongodb")
+            )
+            .is_ok()
+        );
+        assert!(
+            verify_same_mongo_connection(
+                Some("mongodb://host1/db1"),
+                Some("mongodb://host1/db2"),
+                Some("mongodb")
+            )
+            .is_err()
+        );
+        assert!(
+            verify_same_mongo_connection(
+                Some("mongodb://host1/db1"),
+                Some("postgres://host1/db1"),
+                Some("postgres")
+            )
+            .is_err()
+        );
+        assert!(verify_same_mongo_connection(Some("mongodb://host1/db1"), None, None).is_err());
     }
 }

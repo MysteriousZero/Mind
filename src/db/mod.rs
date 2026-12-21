@@ -5,6 +5,7 @@ pub mod error;
 pub mod history;
 pub mod keyring;
 pub mod metadata;
+pub mod mongodb;
 pub mod mysql;
 pub mod postgres;
 pub mod query;

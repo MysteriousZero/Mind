@@ -56,6 +56,7 @@ pub struct EditorPanel {
     settings_tab: Rc<RefCell<Option<SettingsWorkspaceTab>>>,
     schema: Rc<RefCell<Option<SchemaSnapshot>>>,
     dialect: Rc<Cell<SqlDialect>>,
+    is_mql: Rc<Cell<bool>>,
     preferences: Rc<RefCell<AppPreferences>>,
     editor_scheme: Rc<RefCell<String>>,
     font_css: CssProvider,
@@ -154,8 +155,17 @@ impl EditorPanel {
         }
     }
 
-    pub fn set_dialect(&self, dialect: SqlDialect) {
-        self.dialect.set(dialect);
+    pub fn set_driver_id(&self, driver_id: &str) {
+        let mql = driver_id == "mongodb";
+        self.is_mql.set(mql);
+        self.dialect.set(SqlDialect::from_driver_id(driver_id));
+        for tab in self.tabs.borrow().iter() {
+            self::view_config::set_buffer_language(&tab.buffer, mql);
+        }
+    }
+
+    pub fn is_mql(&self) -> bool {
+        self.is_mql.get()
     }
 
     pub fn dialect(&self) -> SqlDialect {
@@ -538,6 +548,7 @@ pub fn build() -> EditorPanel {
     let settings_tab: Rc<RefCell<Option<SettingsWorkspaceTab>>> = Rc::new(RefCell::new(None));
     let schema: Rc<RefCell<Option<SchemaSnapshot>>> = Rc::new(RefCell::new(None));
     let dialect: Rc<Cell<SqlDialect>> = Rc::new(Cell::new(SqlDialect::default()));
+    let is_mql: Rc<Cell<bool>> = Rc::new(Cell::new(false));
     let editor_scheme = Rc::new(RefCell::new("Adwaita".to_string()));
     let font_css = CssProvider::new();
     if let Some(display) = gdk::Display::default() {
@@ -571,6 +582,7 @@ pub fn build() -> EditorPanel {
         settings_tab,
         schema,
         dialect,
+        is_mql,
         preferences: Rc::new(RefCell::new(AppPreferences::default())),
         editor_scheme,
         font_css,

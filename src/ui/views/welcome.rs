@@ -44,8 +44,9 @@ impl WelcomeView {
             self.logo.set_pixel_size(56);
             self.logo.remove_css_class("dim-label");
             self.title_label.set_text("Welcome to Mind");
-            self.subtitle_label
-                .set_text("Open a recent connection or connect to SQLite, PostgreSQL, or MySQL.");
+            self.subtitle_label.set_text(
+                "Open a recent connection or connect to SQLite, PostgreSQL, MySQL, or MongoDB.",
+            );
             self.db_actions_box.set_visible(true);
             self.new_query_button.set_visible(false);
             self.new_query_button.remove_css_class("suggested-action");
@@ -92,6 +93,7 @@ impl WelcomeView {
             let driver_tag = match profile.driver.as_str() {
                 "postgres" => "PostgreSQL",
                 "mysql" => "MySQL",
+                "mongodb" => "MongoDB",
                 "sqlite" => "SQLite",
                 _ => &profile.driver,
             };

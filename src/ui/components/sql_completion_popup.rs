@@ -12,6 +12,7 @@ use gtk::{
     ListScrollFlags, ListView, Orientation, PolicyType, Popover, PositionType, PropagationPhase,
     ScrolledWindow, SignalListItemFactory, SingleSelection, TextWindowType,
 };
+use sourceview5::prelude::BufferExt;
 use sourceview5::{Buffer, View};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -169,12 +170,36 @@ pub fn attach(
             let at_word_end = cursor_iter.is_end()
                 || !cursor_iter.char().is_alphanumeric() && !is_ident_char(cursor_iter.char());
 
-            let query = completion::suggest_completions(
-                dialect.get(),
-                &full_sql,
-                cursor_byte_offset,
-                schema.borrow().as_ref(),
-            );
+            let is_mql = buffer.language().is_some_and(|l| l.id() != "sql");
+            let query = if is_mql {
+                use crate::services::mql::{BuiltinMqlLanguageProvider, MqlLanguageProvider};
+                let prefix_start = before_cursor
+                    .char_indices()
+                    .rfind(|&(_, c)| !c.is_alphanumeric() && c != '_')
+                    .map_or(0, |(i, c)| i + c.len_utf8());
+                let prefix = before_cursor[prefix_start..].to_string();
+                let items = BuiltinMqlLanguageProvider
+                    .complete(&prefix, schema.borrow().as_ref())
+                    .into_iter()
+                    .map(|m| CompletionItem {
+                        label: m.label,
+                        insert_text: m.insert_text,
+                        detail: m.detail,
+                        kind: CompletionKind::Function,
+                        cursor_back: 0,
+                        is_primary_key: false,
+                        score: 100,
+                    })
+                    .collect();
+                completion::CompletionQuery { prefix, items }
+            } else {
+                completion::suggest_completions(
+                    dialect.get(),
+                    &full_sql,
+                    cursor_byte_offset,
+                    schema.borrow().as_ref(),
+                )
+            };
 
             if !force_show && !popover.is_visible() {
                 let should_auto_open = at_word_end

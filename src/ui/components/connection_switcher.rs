@@ -13,6 +13,7 @@ pub fn driver_display_label(driver: &str) -> &'static str {
     match driver {
         "postgres" => "PostgreSQL",
         "mysql" => "MySQL",
+        "mongodb" => "MongoDB",
         "sqlite" => "SQLite",
         _ => "Database",
     }

@@ -42,7 +42,13 @@ fn serialize_non_secret_config(config: &ConnectionConfig) -> String {
         .params
         .iter()
         .filter(|(k, _)| k.as_str() != "password")
-        .map(|(k, v)| format!("{k}={v}"))
+        .map(|(k, v)| {
+            if k.as_str() == "uri" {
+                format!("{k}={}", crate::db::backend::sanitize_uri_credentials(v))
+            } else {
+                format!("{k}={v}")
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }

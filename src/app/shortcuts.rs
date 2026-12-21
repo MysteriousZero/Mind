@@ -48,7 +48,7 @@ pub const SHORTCUT_SPECS: &[ShortcutSpec] = &[
         id: "connect-database",
         action: "win.connect-database",
         title: "Connect",
-        description: "Connect to a SQLite, PostgreSQL, or MySQL database.",
+        description: "Connect to a SQLite, PostgreSQL, MySQL, or MongoDB database.",
         category: ShortcutCategory::FileAndConnections,
         default_accel: "<Primary>k",
     },

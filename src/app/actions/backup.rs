@@ -23,6 +23,44 @@ fn sqlite_file_filter() -> (gio::ListStore, FileFilter) {
     (filters, filter)
 }
 
+fn mongo_archive_file_filter() -> (gio::ListStore, FileFilter) {
+    let archive = FileFilter::new();
+    archive.set_name(Some("MongoDB archives (*.archive, *.gz)"));
+    archive.add_pattern("*.archive");
+    archive.add_pattern("*.gz");
+
+    let all = FileFilter::new();
+    all.set_name(Some("All files"));
+    all.add_pattern("*");
+
+    let filters = gio::ListStore::new::<FileFilter>();
+    filters.append(&archive);
+    filters.append(&all);
+    (filters, archive)
+}
+
+fn restore_confirmation_copy(
+    is_mongo: bool,
+    target_name: &str,
+    source_name: &str,
+) -> (&'static str, String) {
+    if is_mongo {
+        (
+            "Restore MongoDB collections from backup?",
+            format!(
+                "This will drop and replace collections in \"{target_name}\" that are present in \"{source_name}\". Existing collections not in the archive will remain unchanged. This action cannot be undone."
+            ),
+        )
+    } else {
+        (
+            "Restore database from backup?",
+            format!(
+                "This will replace all tables and data in \"{target_name}\" with \"{source_name}\". This action cannot be undone."
+            ),
+        )
+    }
+}
+
 fn show_alert(window: &ApplicationWindow, title: &str, detail: &str) {
     AlertDialog::builder()
         .modal(true)
@@ -246,12 +284,25 @@ fn install_restore_action(
         let schema_open = schema.clone();
 
         confirm_if_in_transaction(&win, &state, &status, move || {
+            let is_mongo = state_open
+                .session
+                .borrow()
+                .as_ref()
+                .is_some_and(|s| s.driver_id() == "mongodb");
             let dialog = FileDialog::new();
-            dialog.set_title("Restore SQLite Database");
+            dialog.set_title(if is_mongo {
+                "Restore MongoDB Database"
+            } else {
+                "Restore SQLite Database"
+            });
             dialog.set_accept_label(Some("Choose Backup"));
             dialog.set_modal(true);
 
-            let (filters, filter) = sqlite_file_filter();
+            let (filters, filter) = if is_mongo {
+                mongo_archive_file_filter()
+            } else {
+                sqlite_file_filter()
+            };
             dialog.set_filters(Some(&filters));
             dialog.set_default_filter(Some(&filter));
 
@@ -287,13 +338,13 @@ fn install_restore_action(
                     .and_then(|n| n.to_str())
                     .unwrap_or("selected file");
                 let target_name = active_db_display_name(&state_pick);
+                let (confirm_msg, confirm_detail) =
+                    restore_confirmation_copy(is_mongo, &target_name, source_name);
 
                 let confirm = AlertDialog::builder()
                     .modal(true)
-                    .message("Restore database from backup?")
-                    .detail(format!(
-                        "This will replace all tables and data in \"{target_name}\" with \"{source_name}\". This action cannot be undone."
-                    ))
+                    .message(confirm_msg)
+                    .detail(confirm_detail)
                     .buttons(["Cancel", "Restore"])
                     .cancel_button(0)
                     .default_button(0)
@@ -361,7 +412,8 @@ fn install_restore_action(
                                     editor_done.revalidate_all_tabs();
                                 }
 
-                                status_done.set_text(&format!("Database restored from {name} ({dur})"));
+                                status_done
+                                    .set_text(&format!("Database restored from {name} ({dur})"));
                                 results_done.show_message(&format!(
                                     "Database restored successfully from:\n{}\nDuration: {dur}",
                                     report.source.display()

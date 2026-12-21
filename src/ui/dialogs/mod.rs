@@ -4,6 +4,8 @@ pub mod csv_import_dialog;
 pub mod database_dialog;
 pub mod export_dialog;
 pub mod insert_row_dialog;
+pub mod mongo_dialog;
+pub mod mongo_manage_dialog;
 pub mod mysql_dialog;
 pub mod open_dialog;
 pub mod postgres_dialog;

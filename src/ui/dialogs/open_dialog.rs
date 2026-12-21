@@ -11,7 +11,18 @@ use std::path::Path;
 use std::rc::Rc;
 
 pub fn format_profile_subtitle(profile: &ConnectionProfile) -> String {
-    if profile.driver == "postgres" || profile.driver == "mysql" {
+    if profile.driver == "mongodb" {
+        let cfg = profile.to_connection_config();
+        if let Some(uri) = cfg.param("uri").map(str::trim).filter(|u| !u.is_empty()) {
+            return crate::db::backend::sanitize_uri_credentials(uri);
+        }
+        return cfg
+            .param("host")
+            .filter(|h| !h.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| profile.path.clone());
+    }
+    if matches!(profile.driver.as_str(), "postgres" | "mysql") {
         let cfg = profile.to_connection_config();
         return cfg
             .param("host")
@@ -141,11 +152,12 @@ pub fn show_open_connection_dialog(
                 row_box.set_margin_top(8);
                 row_box.set_margin_bottom(8);
 
-                let icon_name = if profile.driver == "postgres" || profile.driver == "mysql" {
-                    "database"
-                } else {
-                    "file-text"
-                };
+                let icon_name =
+                    if matches!(profile.driver.as_str(), "postgres" | "mysql" | "mongodb") {
+                        "database"
+                    } else {
+                        "file-text"
+                    };
                 let item_icon = icon::sized_image(icon_name, 15);
                 let is_active = active_key.as_deref() == Some(profile.key.as_str());
                 if is_active {

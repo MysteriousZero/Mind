@@ -103,6 +103,7 @@ pub(super) fn install_context_menu(params: ContextMenuParams<'_>) -> PopoverMenu
     let menu_model = gio::Menu::new();
     let cell_section = gio::Menu::new();
     cell_section.append(Some("Copy Cell"), Some("grid.copy-cell"));
+    cell_section.append(Some("Inspect / Edit JSON…"), Some("grid.inspect-json"));
     if table_name.is_some() && editable {
         cell_section.append(Some("Set Cell to NULL"), Some("grid.set-cell-null"));
     }
@@ -135,6 +136,77 @@ pub(super) fn install_context_menu(params: ContextMenuParams<'_>) -> PopoverMenu
             {
                 copy_to_clipboard(&format_cell_raw(value));
             }
+        });
+        action_group.add_action(&action);
+    }
+    {
+        let action = gio::SimpleAction::new("inspect-json", None);
+        let container_ref = container.clone();
+        let selection = selection.clone();
+        let active_column = active_column.clone();
+        let active_row = active_row.clone();
+        let columns = columns.to_vec();
+        let row_locators = row_locators.clone();
+        let on_edit = on_edit.clone();
+        let on_edit_error = on_edit_error.clone();
+        let can_save = table_name.is_some() && editable;
+        action.connect_activate(move |_, _| {
+            let Some(pos) = active_row_position(&active_row, &selection) else {
+                return;
+            };
+            let Some(row) = get_row_values(&selection, pos) else {
+                return;
+            };
+            let col_idx = active_column.get();
+            let Some(value) = row.get(col_idx) else {
+                return;
+            };
+            let col_name = columns
+                .get(col_idx)
+                .cloned()
+                .unwrap_or_else(|| "field".into());
+            let col_name_save = col_name.clone();
+            let locator = row_locators
+                .borrow()
+                .get(pos as usize)
+                .and_then(|l| l.clone());
+            let editable_cell = can_save
+                && col_name != "_id"
+                && locator.is_some()
+                && !matches!(value, CellValue::Bytes(_));
+            let orig_value = value.clone();
+            show_json_cell_dialog(&container_ref, &col_name, value, editable_cell, {
+                let on_edit = on_edit.clone();
+                let on_edit_error = on_edit_error.clone();
+                move |new_text| {
+                    let Some(loc) = locator.clone() else {
+                        notify_edit_error(&on_edit_error, "Row locator missing.");
+                        return;
+                    };
+                    let typed_value = match &orig_value {
+                        CellValue::Null if new_text.trim().eq_ignore_ascii_case("NULL") => {
+                            CellValue::Null
+                        }
+                        CellValue::Integer(_) => new_text
+                            .trim()
+                            .parse::<i64>()
+                            .map(CellValue::Integer)
+                            .unwrap_or(CellValue::Text(new_text)),
+                        CellValue::Float(_) => new_text
+                            .trim()
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|f| f.is_finite())
+                            .map(CellValue::Float)
+                            .unwrap_or(CellValue::Text(new_text)),
+                        CellValue::Bytes(_) => return,
+                        _ => CellValue::Text(new_text),
+                    };
+                    if let Some(cb) = on_edit.as_ref() {
+                        cb(pos, loc, col_name_save.clone(), typed_value);
+                    }
+                }
+            });
         });
         action_group.add_action(&action);
     }
@@ -264,4 +336,78 @@ pub(super) fn install_context_menu(params: ContextMenuParams<'_>) -> PopoverMenu
     container.insert_action_group("grid", Some(&action_group));
 
     popover
+}
+
+fn show_json_cell_dialog(
+    anchor: &GtkBox,
+    column_name: &str,
+    value: &CellValue,
+    editable: bool,
+    on_save: impl FnOnce(String) + 'static,
+) {
+    let parent = anchor.root().and_downcast::<gtk::Window>();
+    let dialog = gtk::Window::builder()
+        .title(format!("Field: {column_name}"))
+        .modal(true)
+        .default_width(520)
+        .default_height(360)
+        .build();
+    if let Some(ref win) = parent {
+        dialog.set_transient_for(Some(win));
+    }
+
+    let raw = format_cell_raw(value);
+    let formatted = serde_json::from_str::<serde_json::Value>(&raw)
+        .and_then(|v| serde_json::to_string_pretty(&v))
+        .unwrap_or(raw);
+
+    let outer = GtkBox::new(gtk::Orientation::Vertical, 10);
+    outer.set_margin_start(14);
+    outer.set_margin_end(14);
+    outer.set_margin_top(12);
+    outer.set_margin_bottom(12);
+
+    let text_view = gtk::TextView::new();
+    text_view.set_monospace(true);
+    text_view.set_editable(editable);
+    text_view.set_wrap_mode(gtk::WrapMode::WordChar);
+    text_view.buffer().set_text(&formatted);
+
+    let scroll = gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .hexpand(true)
+        .child(&text_view)
+        .build();
+    outer.append(&scroll);
+
+    let footer = GtkBox::new(gtk::Orientation::Horizontal, 8);
+    let spacer = GtkBox::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    let close_btn = gtk::Button::with_label(if editable { "Cancel" } else { "Close" });
+    footer.append(&spacer);
+    footer.append(&close_btn);
+
+    if editable {
+        let save_btn = gtk::Button::with_label("Save");
+        save_btn.add_css_class("suggested-action");
+        footer.append(&save_btn);
+        let on_save = Rc::new(RefCell::new(Some(on_save)));
+        let dlg = dialog.clone();
+        let buf = text_view.buffer();
+        save_btn.connect_clicked(move |_| {
+            let text = buf
+                .text(&buf.start_iter(), &buf.end_iter(), false)
+                .to_string();
+            dlg.close();
+            if let Some(cb) = on_save.borrow_mut().take() {
+                cb(text);
+            }
+        });
+    }
+
+    let dlg_close = dialog.clone();
+    close_btn.connect_clicked(move |_| dlg_close.close());
+    outer.append(&footer);
+    dialog.set_child(Some(&outer));
+    dialog.present();
 }

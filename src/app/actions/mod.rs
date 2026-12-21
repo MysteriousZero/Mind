@@ -180,6 +180,7 @@ pub fn install_all(ctx: InstallActionsContext<'_>) {
                         let label = match active.driver_id() {
                             "postgres" => "PostgreSQL database connected",
                             "mysql" => "MySQL database connected",
+                            "mongodb" => "MongoDB database connected",
                             _ => "SQLite database connected",
                         };
                         status.set_text(label);

@@ -43,6 +43,9 @@ pub(crate) fn spawn_connect_task(
     gtk::glib::timeout_add_local(std::time::Duration::from_millis(25), move || {
         match rx.try_recv() {
             Ok(outcome) => {
+                if !dialog_poll.is_visible() {
+                    return gtk::glib::ControlFlow::Break;
+                }
                 if let Some(cb) = callback.take() {
                     cb(outcome);
                 }
@@ -56,6 +59,9 @@ pub(crate) fn spawn_connect_task(
                 }
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                if !dialog_poll.is_visible() {
+                    return gtk::glib::ControlFlow::Break;
+                }
                 if let Some(cb) = callback.take() {
                     cb(Err(crate::db::error::DbError::InvalidOperation(
                         "Connection worker terminated unexpectedly.".to_string(),

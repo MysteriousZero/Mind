@@ -158,13 +158,33 @@ impl ConnectionConfig {
         if let Some(path) = self.param("path") {
             return path.to_string();
         }
+        if let Some(uri) = self.param("uri").map(str::trim).filter(|s| !s.is_empty()) {
+            let mut key = sanitize_uri_credentials(uri);
+            if let Some(db) = self
+                .param("database")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                key.push_str(&format!("|db={db}"));
+            }
+            if let Some(user) = self.param("user").map(str::trim).filter(|s| !s.is_empty()) {
+                key.push_str(&format!("|user={user}"));
+            }
+            return key;
+        }
         let host = self.param("host").unwrap_or("localhost");
         let port = self.param("port").unwrap_or("");
         let database = self.param("database").unwrap_or("");
-        if port.is_empty() {
-            format!("{}://{host}/{database}", self.driver)
+        let user = self.param("user").map(str::trim).unwrap_or("");
+        let authority = if port.is_empty() {
+            host.to_string()
         } else {
-            format!("{}://{host}:{port}/{database}", self.driver)
+            format!("{host}:{port}")
+        };
+        if self.driver == "mongodb" && !user.is_empty() {
+            format!("{}://{user}@{authority}/{database}", self.driver)
+        } else {
+            format!("{}://{authority}/{database}", self.driver)
         }
     }
 
@@ -179,6 +199,32 @@ impl ConnectionConfig {
             return db.to_string();
         }
         self.connection_key()
+    }
+}
+
+/// Strips any embedded password from a `scheme://user:password@host...` URI.
+pub fn sanitize_uri_credentials(uri: &str) -> String {
+    let Some((scheme, rest)) = uri.split_once("://") else {
+        return uri.to_string();
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    let tail = &rest[authority_end..];
+    let Some((userinfo, host_part)) = authority.rsplit_once('@') else {
+        // Fail closed if a malformed credential-bearing URI contains `@` after an unencoded `/`, `?`, or `#`.
+        if let Some(last_at) = rest.rfind('@') {
+            return format!("{scheme}://redacted@{}", &rest[last_at + 1..]);
+        }
+        return uri.to_string();
+    };
+    if let Some((user, _pass)) = userinfo.split_once(':') {
+        if user.is_empty() {
+            format!("{scheme}://{host_part}{tail}")
+        } else {
+            format!("{scheme}://{user}@{host_part}{tail}")
+        }
+    } else {
+        uri.to_string()
     }
 }
 

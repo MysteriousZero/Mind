@@ -1,6 +1,7 @@
 use crate::db::registry::DriverRegistry;
 use crate::ui::components::icon;
 use crate::ui::dialogs::database_dialog::pick_sqlite_file;
+use crate::ui::dialogs::mongo_dialog::MongoForm;
 use crate::ui::dialogs::mysql_dialog::MysqlForm;
 use crate::ui::dialogs::postgres_dialog::{PostgresDialogResult, PostgresForm, spawn_connect_task};
 use gtk::prelude::*;
@@ -19,11 +20,6 @@ struct ComingSoonDbms {
 }
 
 const COMING_SOON_DBMS: &[ComingSoonDbms] = &[
-    ComingSoonDbms {
-        icon_name: "mongodb",
-        label: "MongoDB",
-        tooltip_name: "MongoDB",
-    },
     ComingSoonDbms {
         icon_name: "redis",
         label: "Redis",
@@ -86,6 +82,7 @@ pub fn show_connect_dialog(
     on_sqlite: impl FnOnce(PathBuf, bool) + 'static,
     on_postgres: impl FnOnce(PostgresDialogResult, bool) + 'static,
     on_mysql: impl FnOnce(PostgresDialogResult, bool) + 'static,
+    on_mongo: impl FnOnce(PostgresDialogResult, bool) + 'static,
 ) {
     const DIALOG_WIDTH: i32 = 590;
 
@@ -111,13 +108,16 @@ pub fn show_connect_dialog(
     let sqlite_tab = build_active_tab("sqlite", "SQLite");
     let pg_tab = build_active_tab("postgresql", "PostgreSQL");
     let mysql_tab = build_active_tab("mysql", "MySQL");
+    let mongo_tab = build_active_tab("mongodb", "MongoDB");
     pg_tab.set_group(Some(&sqlite_tab));
     mysql_tab.set_group(Some(&sqlite_tab));
+    mongo_tab.set_group(Some(&sqlite_tab));
     sqlite_tab.set_active(true);
 
     tab_bar.append(&sqlite_tab);
     tab_bar.append(&pg_tab);
     tab_bar.append(&mysql_tab);
+    tab_bar.append(&mongo_tab);
     for spec in COMING_SOON_DBMS {
         tab_bar.append(&build_muted_tab(spec));
     }
@@ -183,6 +183,12 @@ pub fn show_connect_dialog(
     });
     mysql_form.widget.set_visible(false);
     outer.append(&mysql_form.widget);
+    let mongo_form = MongoForm::build(&dialog, None, None, true, {
+        let show = show_feedback.clone();
+        move |msg, err| show(msg, err)
+    });
+    mongo_form.widget.set_visible(false);
+    outer.append(&mongo_form.widget);
 
     outer.append(&feedback_label);
 
@@ -212,11 +218,14 @@ pub fn show_connect_dialog(
             let sqlite_tab = sqlite_tab.clone();
             let pg_tab = pg_tab.clone();
             let mysql_tab = mysql_tab.clone();
+            let mongo_tab = mongo_tab.clone();
             let sqlite_panel = sqlite_panel.clone();
             let pg_widget = pg_form.widget.clone();
             let pg_form = pg_form.clone();
             let mysql_widget = mysql_form.widget.clone();
             let mysql_form = mysql_form.clone();
+            let mongo_widget = mongo_form.widget.clone();
+            let mongo_form = mongo_form.clone();
             let test_btn = test_btn.clone();
             let feedback_label = feedback_label.clone();
             let dialog_resize = dialog.clone();
@@ -225,9 +234,11 @@ pub fn show_connect_dialog(
                 let is_sqlite = sqlite_tab.is_active();
                 let is_postgres = pg_tab.is_active();
                 let is_mysql = mysql_tab.is_active();
+                let is_mongo = mongo_tab.is_active();
                 sqlite_panel.set_visible(is_sqlite);
                 pg_widget.set_visible(is_postgres);
                 mysql_widget.set_visible(is_mysql);
+                mongo_widget.set_visible(is_mongo);
                 test_btn.set_visible(!is_sqlite);
                 feedback_label.set_visible(false);
                 dialog_resize.set_default_size(DIALOG_WIDTH, -1);
@@ -235,11 +246,13 @@ pub fn show_connect_dialog(
                     pg_form.grab_default_focus(false);
                 } else if is_mysql {
                     mysql_form.grab_default_focus(false);
+                } else if is_mongo {
+                    mongo_form.grab_default_focus(false);
                 }
             }
         });
 
-        for tab in [&sqlite_tab, &pg_tab, &mysql_tab] {
+        for tab in [&sqlite_tab, &pg_tab, &mysql_tab, &mongo_tab] {
             let sync = sync_tabs.clone();
             tab.connect_toggled(move |btn| {
                 if btn.is_active() {
@@ -287,10 +300,12 @@ pub fn show_connect_dialog(
         let sqlite_tab = sqlite_tab.clone();
         let pg_tab = pg_tab.clone();
         let mysql_tab = mysql_tab.clone();
+        let mongo_tab = mongo_tab.clone();
         let browse_btn = browse_btn.clone();
         let create_btn = create_btn.clone();
         let pg_form = pg_form.clone();
         let mysql_form = mysql_form.clone();
+        let mongo_form = mongo_form.clone();
         let test_btn = test_btn.clone();
         let cancel_btn = cancel_btn.clone();
         let connect_btn = connect_btn.clone();
@@ -300,10 +315,12 @@ pub fn show_connect_dialog(
             sqlite_tab.set_sensitive(sensitive);
             pg_tab.set_sensitive(sensitive);
             mysql_tab.set_sensitive(sensitive);
+            mongo_tab.set_sensitive(sensitive);
             browse_btn.set_sensitive(sensitive);
             create_btn.set_sensitive(sensitive);
             pg_form.set_sensitive(sensitive);
             mysql_form.set_sensitive(sensitive);
+            mongo_form.set_sensitive(sensitive);
             test_btn.set_sensitive(sensitive);
             cancel_btn.set_sensitive(sensitive);
             connect_btn.set_sensitive(sensitive);
@@ -318,6 +335,8 @@ pub fn show_connect_dialog(
         let pg_form = pg_form.clone();
         let mysql_form = mysql_form.clone();
         let mysql_tab = mysql_tab.clone();
+        let mongo_form = mongo_form.clone();
+        let mongo_tab = mongo_tab.clone();
         let set_busy = set_busy.clone();
         let show_feedback = show_feedback.clone();
         let feedback_label = feedback_label.clone();
@@ -326,6 +345,8 @@ pub fn show_connect_dialog(
         test_btn.connect_clicked(move |_| {
             let inputs = if mysql_tab.is_active() {
                 mysql_form.read_inputs()
+            } else if mongo_tab.is_active() {
+                mongo_form.read_inputs()
             } else {
                 pg_form.read_inputs()
             };
@@ -355,14 +376,17 @@ pub fn show_connect_dialog(
     let on_sqlite_cb = Rc::new(RefCell::new(Some(on_sqlite)));
     let on_pg_cb = Rc::new(RefCell::new(Some(on_postgres)));
     let on_mysql_cb = Rc::new(RefCell::new(Some(on_mysql)));
+    let on_mongo_cb = Rc::new(RefCell::new(Some(on_mongo)));
 
     let attempt_connect = {
         let dialog = dialog.clone();
         let sqlite_tab = sqlite_tab.clone();
         let mysql_tab = mysql_tab.clone();
+        let mongo_tab = mongo_tab.clone();
         let selected_sqlite = selected_sqlite.clone();
         let pg_form = pg_form.clone();
         let mysql_form = mysql_form.clone();
+        let mongo_form = mongo_form.clone();
         let set_busy = set_busy.clone();
         let show_feedback = show_feedback.clone();
         let feedback_label = feedback_label.clone();
@@ -370,6 +394,7 @@ pub fn show_connect_dialog(
         let on_sqlite_cb = on_sqlite_cb.clone();
         let on_pg_cb = on_pg_cb.clone();
         let on_mysql_cb = on_mysql_cb.clone();
+        let on_mongo_cb = on_mongo_cb.clone();
 
         Rc::new(move || {
             if sqlite_tab.is_active() {
@@ -393,8 +418,11 @@ pub fn show_connect_dialog(
             }
 
             let is_mysql = mysql_tab.is_active();
+            let is_mongo = mongo_tab.is_active();
             let form_inputs = if is_mysql {
                 mysql_form.read_inputs()
+            } else if is_mongo {
+                mongo_form.read_inputs()
             } else {
                 pg_form.read_inputs()
             };
@@ -412,13 +440,17 @@ pub fn show_connect_dialog(
             let dialog_done = dialog.clone();
             let pg_form_done = pg_form.clone();
             let mysql_form_done = mysql_form.clone();
+            let mongo_form_done = mongo_form.clone();
             let set_busy_done = set_busy.clone();
             let show_feedback_done = show_feedback.clone();
             let on_pg_done = on_pg_cb.clone();
             let on_mysql_done = on_mysql_cb.clone();
+            let on_mongo_done = on_mongo_cb.clone();
             let cfg_done = config.clone();
             let save_conn = if is_mysql {
                 mysql_form.save_connection_checked()
+            } else if is_mongo {
+                mongo_form.save_connection_checked()
             } else {
                 pg_form.save_connection_checked()
             };
@@ -432,6 +464,19 @@ pub fn show_connect_dialog(
                                 &cfg_done,
                                 true,
                             );
+                        } else if cfg_done.driver == "mongodb" {
+                            if let Err(err) = mongo_form_done.sync_keyring(
+                                custom_name.as_deref(),
+                                &cfg_done,
+                                true,
+                            ) {
+                                set_busy_done(false, "Connect", "Test Connection");
+                                show_feedback_done(
+                                    &format!("Connected, but failed to update OS keyring: {err}"),
+                                    true,
+                                );
+                                return;
+                            }
                         } else {
                             let _ =
                                 pg_form_done.sync_keyring(custom_name.as_deref(), &cfg_done, true);
@@ -445,6 +490,10 @@ pub fn show_connect_dialog(
                     };
                     if cfg_done.driver == "mysql" {
                         if let Some(cb) = on_mysql_done.borrow_mut().take() {
+                            cb(result, save_conn)
+                        }
+                    } else if cfg_done.driver == "mongodb" {
+                        if let Some(cb) = on_mongo_done.borrow_mut().take() {
                             cb(result, save_conn)
                         }
                     } else if let Some(cb) = on_pg_done.borrow_mut().take() {
@@ -464,6 +513,10 @@ pub fn show_connect_dialog(
         move || submit()
     });
     mysql_form.connect_activate({
+        let submit = attempt_connect.clone();
+        move || submit()
+    });
+    mongo_form.connect_activate({
         let submit = attempt_connect.clone();
         move || submit()
     });
@@ -506,7 +559,6 @@ mod tests {
         assert_eq!(
             tooltips,
             vec![
-                "MongoDB coming soon",
                 "Redis coming soon",
                 "MariaDB coming soon",
                 "SQL Server coming soon",

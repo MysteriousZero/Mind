@@ -25,6 +25,8 @@ pub(super) fn install_mutations(
         let status = status.clone();
         let win = window.clone();
 
+        let reload_for_edit = reload_current.clone();
+
         results_panel.set_on_edit_cell(move |row_index, locator, column_name, new_value| {
             if busy.get() {
                 status.set_text("Database is busy. Wait for the current operation to finish.");
@@ -52,6 +54,8 @@ pub(super) fn install_mutations(
             let win_done = win.clone();
             let table_done = table_name.clone();
             let col_done = column_name.clone();
+            let is_mongo = db_session.driver_id() == "mongodb";
+            let reload_done = reload_for_edit.clone();
 
             db_session.update_table_cell(
                 table_name,
@@ -64,11 +68,15 @@ pub(super) fn install_mutations(
 
                     match outcome {
                         Ok(updated) => {
-                            panel_done.update_browsed_row(
-                                row_index,
-                                updated.values,
-                                Some(updated.locator),
-                            );
+                            if is_mongo {
+                                reload_done(false);
+                            } else {
+                                panel_done.update_browsed_row(
+                                    row_index,
+                                    updated.values,
+                                    Some(updated.locator),
+                                );
+                            }
                             status_done.set_text(&format!(
                                 "Updated {table_done}.{col_done} (row {})",
                                 row_index + 1
