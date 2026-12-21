@@ -194,7 +194,7 @@ impl MongoDatabase {
     ) -> DbResult<()> {
         let mut doc = Document::new();
         for (key, val) in values {
-            let bson = cell_to_bson(val, key == "_id")?;
+            let bson = cell_to_bson(val)?;
             if key == "_id" && matches!(bson, Bson::Null) {
                 continue;
             }
@@ -267,7 +267,7 @@ pub(super) fn extract_id_bson(locator: &RowLocator) -> DbResult<Bson> {
         .iter()
         .find(|(k, _)| k == "_id")
         .ok_or_else(|| DbError::InvalidOperation("Missing `_id` in row locator.".into()))?;
-    cell_to_bson(val, false)
+    cell_to_bson(val)
 }
 
 async fn sample_field_names(coll: &mongodb::Collection<Document>) -> Vec<String> {

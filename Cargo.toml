@@ -14,6 +14,9 @@ authors = ["SamsterZero"]
 [build-dependencies]
 glib-build-tools = "0.22"
 
+[dev-dependencies]
+testcontainers-modules = { version = "0.16", features = ["mongo", "blocking"] }
+
 [dependencies]
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_22"] }
 mongodb = { version = "3.2", default-features = false, features = ["rustls-tls", "compat-3-0-0", "dns-resolver"] }

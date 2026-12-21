@@ -3,20 +3,71 @@ use crate::db::backend::{
 };
 use crate::db::query::{CellValue, RowLocator, TableQuery};
 use crate::db::registry::DriverRegistry;
+use testcontainers_modules::mongo::Mongo;
+use testcontainers_modules::testcontainers::Container;
+use testcontainers_modules::testcontainers::runners::SyncRunner;
 
-fn mongo_test_config() -> Option<ConnectionConfig> {
-    let uri = std::env::var("MIND_TEST_MONGODB_URL").ok()?;
-    Some(ConnectionConfig::new("mongodb").with_param("uri", uri))
+enum MongoTestTarget {
+    External(ConnectionConfig),
+    Container {
+        _container: Box<Container<Mongo>>,
+        config: ConnectionConfig,
+    },
+}
+
+impl MongoTestTarget {
+    fn config(&self) -> &ConnectionConfig {
+        match self {
+            Self::External(cfg) => cfg,
+            Self::Container { config, .. } => config,
+        }
+    }
+}
+
+fn start_mongo_test_target() -> Option<MongoTestTarget> {
+    if let Ok(uri) = std::env::var("MIND_TEST_MONGODB_URL") {
+        let trimmed = uri.trim();
+        if !trimmed.is_empty() {
+            return Some(MongoTestTarget::External(
+                ConnectionConfig::new("mongodb").with_param("uri", trimmed),
+            ));
+        }
+    }
+
+    let use_containers = std::env::var("MIND_TEST_CONTAINERS")
+        .ok()
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    if !use_containers {
+        return None;
+    }
+
+    let container = Mongo::default()
+        .start()
+        .expect("start MongoDB testcontainer (ensure Docker or Podman socket is running)");
+    let host = container
+        .get_host()
+        .expect("get MongoDB container host")
+        .to_string();
+    let port = container
+        .get_host_port_ipv4(27017)
+        .expect("get MongoDB container mapped port");
+    let uri = format!("mongodb://{host}:{port}/mind_test?tls=false&directConnection=true");
+    let config = ConnectionConfig::new("mongodb").with_param("uri", uri);
+    Some(MongoTestTarget::Container {
+        _container: Box::new(container),
+        config,
+    })
 }
 
 #[test]
 fn live_mongodb_end_to_end_suite() {
-    let Some(cfg) = mongo_test_config() else {
+    let Some(target) = start_mongo_test_target() else {
         return;
     };
+    let cfg = target.config();
 
     let registry = DriverRegistry::with_builtin_drivers();
-    let backend = registry.connect(&cfg).expect("connect live mongodb");
+    let backend = registry.connect(cfg).expect("connect live mongodb");
     assert_eq!(backend.driver_id(), "mongodb");
 
     // Non-empty SQL bind params must be explicitly rejected.
@@ -82,9 +133,12 @@ fn live_mongodb_end_to_end_suite() {
 
     // Error handling: invalid MQL syntax & duplicate collection creation.
     assert!(backend.execute_with_params("db.users.find({", &[]).is_err());
-    backend
-        .execute_with_params("db.createCollection(\"mind_test_items\")", &[])
-        .expect("recreating collection with identical options succeeds");
+    if let Err(err) = backend.execute_with_params("db.createCollection(\"mind_test_items\")", &[]) {
+        assert!(
+            err.to_string().contains("NamespaceExists"),
+            "unexpected error recreating collection with identical options: {err}"
+        );
+    }
     assert!(
         backend
             .execute_with_params(
@@ -106,6 +160,19 @@ fn live_mongodb_end_to_end_suite() {
             ],
         )
         .expect("insert 24-hex string _id doc");
+    backend
+        .insert_table_row(
+            "mind_test_items",
+            &[
+                (
+                    "_id".into(),
+                    CellValue::Text(format!(r#"{{"$oid":"{hex_str_id}"}}"#)),
+                ),
+                ("name".into(), CellValue::Text("hex-oid".into())),
+                ("qty".into(), CellValue::Integer(2)),
+            ],
+        )
+        .expect("insert ObjectId _id doc with same 24-hex spelling");
     assert!(
         backend
             .update_table_cell(
@@ -151,7 +218,7 @@ fn live_mongodb_end_to_end_suite() {
             search_text: None,
         })
         .expect("fetch page 2");
-    assert_eq!(page1.total_rows, 5);
+    assert_eq!(page1.total_rows, 6);
     assert_eq!(page1.result.rows.len(), 2);
     assert_eq!(page2.result.rows.len(), 2);
 
@@ -169,9 +236,9 @@ fn live_mongodb_end_to_end_suite() {
     let distinct = backend
         .execute_with_params(r#"db.mind_test_items.distinct("name", {})"#, &[])
         .expect("distinct");
-    assert_eq!(distinct.rows.len(), 5);
+    assert_eq!(distinct.rows.len(), 6);
 
-    // Delete 24-hex string _id row using its preserved locator.
+    // Delete 24-hex string _id row using its preserved locator without touching the ObjectId doc.
     let hex_page = backend
         .fetch_table_rows(&TableQuery {
             table_name: "mind_test_items".into(),
@@ -183,10 +250,30 @@ fn live_mongodb_end_to_end_suite() {
             search_text: None,
         })
         .expect("fetch hex-str doc");
+    assert_eq!(hex_page.result.rows.len(), 1);
+    assert_eq!(hex_page.row_locators.len(), 1);
     let hex_loc = hex_page.row_locators[0].clone().expect("hex_loc");
     backend
         .delete_table_row("mind_test_items", &hex_loc)
         .expect("delete 24-hex string _id doc");
+
+    let oid_page = backend
+        .fetch_table_rows(&TableQuery {
+            table_name: "mind_test_items".into(),
+            limit: 5,
+            offset: 0,
+            sort_column: None,
+            sort_direction: None,
+            filter_where: Some(r#"{"_id": {"$oid": "507f1f77bcf86cd799439011"}}"#.into()),
+            search_text: None,
+        })
+        .expect("fetch ObjectId doc");
+    assert_eq!(oid_page.result.rows.len(), 1);
+    assert_eq!(oid_page.row_locators.len(), 1);
+    let oid_loc = oid_page.row_locators[0].clone().expect("oid_loc");
+    backend
+        .delete_table_row("mind_test_items", &oid_loc)
+        .expect("delete ObjectId doc");
 
     // Schema inference & indexes.
     backend

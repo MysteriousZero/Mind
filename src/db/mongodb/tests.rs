@@ -1,4 +1,4 @@
-use super::bson_conv::{cell_to_typed_bson, docs_to_query_result};
+use super::bson_conv::{cell_to_bson, cell_to_typed_bson, docs_to_query_result};
 use super::connection::parse_cursor_batch;
 use super::parser::{DEFAULT_FIND_LIMIT, MAX_FIND_LIMIT, MongoCommand, parse_mongo_command};
 use super::table_ops::{build_id_locator, extract_id_bson, validate_inline_field_name};
@@ -171,6 +171,14 @@ fn preserves_string_vs_objectid_locators_and_rejects_dotted_fields() {
         extract_id_bson(&fallback_hex).unwrap(),
         Bson::String(hex.into())
     );
+    assert_eq!(
+        cell_to_bson(&CellValue::Text(hex.into())).unwrap(),
+        Bson::String(hex.into())
+    );
+    assert_eq!(
+        cell_to_bson(&CellValue::Text(format!(r#"{{"$oid":"{hex}"}}"#))).unwrap(),
+        Bson::ObjectId(oid)
+    );
 
     assert!(validate_inline_field_name("profile.email").is_err());
     assert!(validate_inline_field_name("$set").is_err());
@@ -300,4 +308,30 @@ fn parses_admin_command_separately_and_distinguishes_connection_keys_by_user() {
         .with_param("database", "app")
         .with_param("user", "bob");
     assert_ne!(c1.connection_key(), c2.connection_key());
+}
+
+#[test]
+fn connect_to_unreachable_mongodb_reports_actionable_error_without_leaking_secret() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let unused_port = listener.local_addr().unwrap().port();
+    drop(listener);
+
+    let cfg = ConnectionConfig::new("mongodb")
+        .with_param("host", "127.0.0.1")
+        .with_param("port", unused_port.to_string())
+        .with_param("database", "app")
+        .with_param("user", "alice")
+        .with_param("password", "super-secret-pw")
+        .with_param("directConnection", "true")
+        .with_param("connectTimeoutMS", "150")
+        .with_param("serverSelectionTimeoutMS", "150");
+
+    let registry = crate::db::registry::DriverRegistry::with_builtin_drivers();
+    let err = match registry.connect(&cfg) {
+        Ok(_) => panic!("expected connection to unused port to fail"),
+        Err(err) => err,
+    };
+    let msg = err.to_string();
+    assert!(msg.contains("MongoDB connection failed"), "got: {msg}");
+    assert!(!msg.contains("super-secret-pw"));
 }

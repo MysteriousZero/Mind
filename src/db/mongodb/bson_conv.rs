@@ -36,7 +36,7 @@ pub(super) fn bson_to_cell(v: &Bson) -> CellValue {
     }
 }
 
-pub(super) fn cell_to_bson(v: &CellValue, parse_oid: bool) -> DbResult<Bson> {
+pub(super) fn cell_to_bson(v: &CellValue) -> DbResult<Bson> {
     match v {
         CellValue::Null => Ok(Bson::Null),
         CellValue::Integer(n) => Ok(Bson::Int64(*n)),
@@ -47,13 +47,6 @@ pub(super) fn cell_to_bson(v: &CellValue, parse_oid: bool) -> DbResult<Bson> {
         })),
         CellValue::Text(s) => {
             let trimmed = s.trim();
-            if parse_oid
-                && trimmed.len() == 24
-                && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
-                && let Ok(oid) = ObjectId::parse_str(trimmed)
-            {
-                return Ok(Bson::ObjectId(oid));
-            }
             if (trimmed.starts_with('{') && trimmed.ends_with('}'))
                 || (trimmed.starts_with('[') && trimmed.ends_with(']'))
             {
@@ -70,14 +63,14 @@ pub(super) fn cell_to_typed_bson(v: &CellValue, existing: Option<&Bson>) -> DbRe
         return Ok(Bson::Null);
     }
     let Some(orig) = existing else {
-        return cell_to_bson(v, false);
+        return cell_to_bson(v);
     };
 
     let text = v.display_text();
     let trimmed = text.trim();
 
     match orig {
-        Bson::Null | Bson::Undefined => cell_to_bson(v, false),
+        Bson::Null | Bson::Undefined => cell_to_bson(v),
         Bson::ObjectId(_) => ObjectId::parse_str(trimmed)
             .map(Bson::ObjectId)
             .map_err(|_| DbError::InvalidOperation(format!("Invalid ObjectId '{trimmed}': expected 24 hex characters."))),

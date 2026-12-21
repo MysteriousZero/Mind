@@ -53,10 +53,7 @@ impl MongoDatabase {
             }
             let mut doc = Document::new();
             for ((col_name, _), val) in request.columns.iter().zip(row_values.iter()) {
-                doc.insert(
-                    col_name.trim(),
-                    cell_to_bson(val, col_name.trim() == "_id")?,
-                );
+                doc.insert(col_name.trim(), cell_to_bson(val)?);
             }
             docs.push(doc);
         }

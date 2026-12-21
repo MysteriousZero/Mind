@@ -45,16 +45,7 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ghcr.io/samsterzero/mind-ci:latest
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok' | grep -q 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+      options: -v /var/run/docker.sock:/var/run/docker.sock
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -73,5 +64,5 @@ jobs:
 
       - name: Run live MongoDB integration tests
         env:
-          MIND_TEST_MONGODB_URL: mongodb://mongodb:27017/mind_test?tls=false
+          MIND_TEST_CONTAINERS: "1"
         run: cargo test live_mongodb_end_to_end_suite -- --nocapture
