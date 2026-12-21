@@ -1,5 +1,6 @@
 mod mysql;
 mod postgres;
+mod postgres_funcs;
 mod sqlite;
 
 use super::dialect::{SqlDialect, SqlDialectConfig};

@@ -1,5 +1,6 @@
 mod mysql;
 mod postgres;
+mod postgres_scan;
 mod scan;
 mod sqlite;
 mod statements;
@@ -82,7 +83,7 @@ pub fn strip_identifier_quotes(dialect: SqlDialect, raw: &str) -> String {
     let trimmed = raw.trim();
     match dialect {
         SqlDialect::Sqlite => sqlite::strip_quoted_ident(trimmed),
-        SqlDialect::PostgreSql => postgres::strip_quoted_ident(trimmed),
+        SqlDialect::PostgreSql => postgres_scan::strip_quoted_ident(trimmed),
         SqlDialect::MySql => mysql::strip_quoted_ident(trimmed),
     }
 }
