@@ -339,6 +339,13 @@ menubutton.connection-switcher-btn > button:hover {
     background-color: alpha(currentColor, 0.08);
 }
 
+.dbms-tab-bar {
+    padding: 4px;
+    border-radius: 10px;
+    background-color: alpha(currentColor, 0.05);
+    border: 1px solid alpha(currentColor, 0.10);
+}
+
 button.dbms-tab {
     min-height: 0;
     min-width: 0;

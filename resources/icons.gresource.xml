@@ -66,16 +66,5 @@
         <file alias="dbms/redis.svg">icons/dbms/redis.svg</file>
         <file alias="dbms/mariadb.svg">icons/dbms/mariadb.svg</file>
         <file alias="dbms/sqlserver.svg">icons/dbms/sqlserver.svg</file>
-        <file alias="dbms/duckdb.svg">icons/dbms/duckdb.svg</file>
-        <file alias="dbms/oracle.svg">icons/dbms/oracle.svg</file>
-        <file alias="dbms/clickhouse.svg">icons/dbms/clickhouse.svg</file>
-        <file alias="dbms/cockroachdb.svg">icons/dbms/cockroachdb.svg</file>
-        <file alias="dbms/cassandra.svg">icons/dbms/cassandra.svg</file>
-        <file alias="dbms/snowflake.svg">icons/dbms/snowflake.svg</file>
-        <file alias="dbms/dynamodb.svg">icons/dbms/dynamodb.svg</file>
-        <file alias="dbms/elasticsearch.svg">icons/dbms/elasticsearch.svg</file>
-        <file alias="dbms/bigquery.svg">icons/dbms/bigquery.svg</file>
-        <file alias="dbms/neo4j.svg">icons/dbms/neo4j.svg</file>
-        <file alias="dbms/influxdb.svg">icons/dbms/influxdb.svg</file>
     </gresource>
 </gresources>
