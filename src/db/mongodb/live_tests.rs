@@ -4,8 +4,8 @@ use crate::db::backend::{
 use crate::db::query::{CellValue, RowLocator, TableQuery};
 use crate::db::registry::DriverRegistry;
 use testcontainers_modules::mongo::Mongo;
-use testcontainers_modules::testcontainers::Container;
 use testcontainers_modules::testcontainers::runners::SyncRunner;
+use testcontainers_modules::testcontainers::{Container, ImageExt};
 
 enum MongoTestTarget {
     External(ConnectionConfig),
@@ -42,8 +42,9 @@ fn start_mongo_test_target() -> Option<MongoTestTarget> {
     }
 
     let container = Mongo::default()
+        .with_tag("7")
         .start()
-        .expect("start MongoDB testcontainer (ensure Docker or Podman socket is running)");
+        .expect("start MongoDB 7 testcontainer (ensure Docker or Podman socket is running)");
     let host = container
         .get_host()
         .expect("get MongoDB container host")

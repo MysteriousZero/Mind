@@ -62,6 +62,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      - name: Verify Docker socket access
+        run: test -S /var/run/docker.sock && ls -la /var/run/docker.sock
+
       - name: Run live MongoDB integration tests
         env:
           MIND_TEST_CONTAINERS: "1"
