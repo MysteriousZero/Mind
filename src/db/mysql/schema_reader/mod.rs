@@ -25,8 +25,8 @@ pub(crate) fn split_mysql_table_name(name: &str) -> (Option<&str>, &str) {
         .unwrap_or((None, name))
 }
 
-pub(crate) fn format_mysql_qualified(active_schema: &str, schema: &str, name: &str) -> String {
-    if schema == active_schema || active_schema.is_empty() {
+pub(crate) fn format_mysql_qualified(_active_schema: &str, schema: &str, name: &str) -> String {
+    if schema.is_empty() {
         name.to_string()
     } else {
         format!("{schema}.{name}")
@@ -243,10 +243,20 @@ mod tests {
             (Some("app"), "orders")
         );
         assert_eq!(split_mysql_table_name("orders"), (None, "orders"));
-        assert_eq!(format_mysql_qualified("app", "app", "orders"), "orders");
+        let active_qualified = format_mysql_qualified("app", "app", "orders");
+        assert_eq!(active_qualified, "app.orders");
         assert_eq!(
-            format_mysql_qualified("app", "billing", "invoices"),
-            "billing.invoices"
+            SchemaSnapshot::split_qualified_name(&active_qualified),
+            ("app", "orders")
         );
+
+        let external_qualified = format_mysql_qualified("app", "billing", "invoices");
+        assert_eq!(external_qualified, "billing.invoices");
+        assert_eq!(
+            SchemaSnapshot::split_qualified_name(&external_qualified),
+            ("billing", "invoices")
+        );
+
+        assert_eq!(format_mysql_qualified("", "", "orders"), "orders");
     }
 }

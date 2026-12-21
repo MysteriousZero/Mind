@@ -1,7 +1,7 @@
 # Contributing to Mind
 
 Thank you for helping improve Mind. Keep changes focused, preserve database data safety and
-transaction guards, and verify both SQLite and PostgreSQL behavior where shared code is touched.
+transaction guards, and verify SQLite, PostgreSQL, MySQL, and MongoDB behavior where shared code is touched.
 
 ## Before starting
 

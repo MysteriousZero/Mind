@@ -16,25 +16,65 @@ reviews:
   path_instructions:
     - path: "src/db/**"
       instructions: |
-        Prioritize database integrity, transaction safety,
-        SQL correctness, error handling and data preservation.
-        Check SQLite and PostgreSQL compatibility.
-
-    - path: "src/db/postgres/**"
-      instructions: |
-        Review TLS verification, connection handling,
-        SQL dialect correctness and PostgreSQL-specific behavior.
-        Never permit silent plaintext fallback.
+        Prioritize database integrity, transaction safety, error handling,
+        and cross-engine compatibility (SQLite, PostgreSQL, MySQL, MongoDB).
+        Verify that credentials, passwords, and connection URIs are stripped or
+        sanitized before persistence or logging, and that keyring fallbacks do
+        not write secrets to disk.
 
     - path: "src/db/sqlite/**"
       instructions: |
-        Check transaction boundaries, migrations,
-        data integrity and SQLite-specific SQL behavior.
+        Check transaction boundaries, online backup/restore safety (preventing
+        overwriting the active database file), identifier quoting, and
+        SQLite-specific SQL behavior.
+
+    - path: "src/db/postgres/**"
+      instructions: |
+        Review TLS verification (`verify-full` default, CA cert loading, no
+        silent plaintext fallback), connection handling, parameterized query
+        execution, PostgreSQL-specific SQL dialect behavior, and `pg_dump`/
+        `pg_restore` credential file permissions (`0o600`) and cleanup.
+
+    - path: "src/db/mysql/**"
+      instructions: |
+        Review MySQL TLS mode handling (`verify-ca`/`verify-full` vs
+        unverified modes), identifier quoting with backticks, parameterized
+        execution, DDL implicit-commit boundaries around transactions, and
+        `mysqldump`/`mysql` temporary credential file permissions and cleanup.
+
+    - path: "src/db/mongodb/**"
+      instructions: |
+        Check URI parsing and credential sanitization, TLS configuration,
+        MQL parser/lexer safety, BSON type fidelity (including ObjectId vs
+        24-hex string locators), regex escaping for literal searches,
+        `ClientSession` transaction state, and `mongodump`/`mongorestore`
+        `0o600` config file cleanup.
+
+    - path: "src/app/actions/**"
+      instructions: |
+        Verify destructive operation guards (confirmations for drops, deletes,
+        disconnects, and exit with uncommitted transactions), stale connection
+        handling (rejecting async/dialog results if the active connection
+        changed), and clear user-facing error reporting.
+
+    - path: "tests/**"
+      instructions: |
+        Ensure integration tests remain isolated, clean up temporary files and
+        database objects via RAII guards, enforce disposable-database and
+        explicit opt-in safeguards for external targets, and add meaningful
+        regression coverage without weakening assertions.
+
+    - path: "Cargo.{toml,lock}"
+      instructions: |
+        Check dependency additions, feature flags, TLS/crypto backends
+        (`rustls` over native OpenSSL where applicable), and packaging
+        metadata consistency (`version`, `generate-rpm`, `deb`).
 
     - path: ".github/workflows/**"
       instructions: |
-        Check build reproducibility, architecture coverage,
-        permissions, secrets handling and release safety.
+        Check build reproducibility, architecture coverage (x86_64/aarch64),
+        least-privilege permissions, secrets handling, artifact checksums,
+        and release safety.
 
   auto_approvals:
     enabled: false

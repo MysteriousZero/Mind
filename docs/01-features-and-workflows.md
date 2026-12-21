@@ -45,7 +45,7 @@ workspace.
 
 ## Schema Explorer, ERD, Data Browser & Maintenance
 
-- **Schema Explorer:** Tree hierarchy grouped cleanly per database/schema (SQLite and PostgreSQL):
+- **Schema Explorer:** Tree hierarchy grouped cleanly per database/schema (SQLite, PostgreSQL, MySQL, and sampled MongoDB collections/indexes):
   - Tables (with columns, primary/foreign key icons, table indexes, and triggers)
   - Views, Materialized Views (PostgreSQL), Foreign Tables (PostgreSQL)
   - Functions, Procedures, Sequences, and Custom Types / Enums / Domains (PostgreSQL)
@@ -57,15 +57,20 @@ workspace.
   - **SQLite:** `PRAGMA integrity_check`, `PRAGMA quick_check`, `PRAGMA foreign_key_check`,
     online snapshot backup (`rusqlite::backup`), restore, `ANALYZE`, `VACUUM`, `REINDEX`, and size inspection.
   - **PostgreSQL:** `ANALYZE`, `VACUUM`, `VACUUM (ANALYZE)`, `REINDEX`, `REFRESH MATERIALIZED VIEW`,
-    plus a read-only **Administration** suite (database/relation sizes, active queries,
+    `pg_dump`/`pg_restore` backup & restore, plus a read-only **Administration** suite (database/relation sizes, active queries,
     idle-in-transaction sessions, locks/blocking queries, index usage, unused indexes, and table scans).
+  - **MySQL:** `ANALYZE TABLE`, `OPTIMIZE TABLE`, `CHECK TABLE`, `mysqldump`/`mysql`
+    backup & restore, plus read-only **Administration** views (`REPAIR TABLE` can be run
+    manually in the SQL editor).
+  - **MongoDB:** Collection and index management, `mongodump`/`mongorestore` backup & restore,
+    plus read-only **Administration** views.
 
 ---
 
 ## Appearance & Customization
 
 - **Color Modes & Portal Sync:** Switch between **System**, **Light**, and **Dark** modes from the
-  header bar, **View** popover, or **Settings → Appearance** (`settings_theme.rs`). In **System**
+  header bar, **View** popover, or **Settings → Appearance** (`src/ui/panels/settings_theme/mod.rs`). In **System**
   mode, Mind listens to `org.freedesktop.portal.Settings` (`SettingChanged`) for live desktop
   color-scheme updates.
 - **Scheme Presets & Custom Themes:** Pick `Default`, paired GtkSourceView style scheme presets

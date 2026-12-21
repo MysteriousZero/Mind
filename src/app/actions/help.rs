@@ -153,7 +153,7 @@ pub fn install(window: &ApplicationWindow, state: &AppState) {
             .comments(env!("CARGO_PKG_DESCRIPTION"))
             .logo_icon_name(crate::app::APP_ID)
             .license_type(gtk::License::MitX11)
-            .website(env!("CARGO_PKG_HOMEPAGE"))
+            .website(env!("CARGO_PKG_REPOSITORY"))
             .website_label("GitHub Repository")
             .authors(["SamsterZero"])
             .build();

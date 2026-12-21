@@ -2,11 +2,12 @@
 name: mind-db-client
 base: core26
 version: '0.1.0'
-summary: A lean, local-first desktop SQL database client
+summary: A lean, local-first desktop database client
 description: |
   Mind is a desktop database client built with Rust, GTK4, and GtkSourceView.
-  It provides a focused workspace for working with SQLite and PostgreSQL
-  databases, including SQL editing, schema exploration, ERD, and data browsing.
+  It provides a focused workspace for working with SQLite, PostgreSQL, MySQL,
+  and MongoDB databases, including SQL/MQL editing, schema exploration, ERD,
+  and data browsing.
 
 grade: stable
 confinement: strict
@@ -35,6 +36,7 @@ apps:
       - network
       - removable-media
       - gsettings
+      - password-manager-service
 
 parts:
   mind:
@@ -56,6 +58,10 @@ parts:
       install -Dm644 \
         "$CRAFT_PART_SRC/data/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg" \
         "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/dev.samsterzero.mind.svg"
+
+      install -Dm644 \
+        "$CRAFT_PART_SRC/data/dev.samsterzero.mind.metainfo.xml" \
+        "$CRAFT_PART_INSTALL/usr/share/metainfo/dev.samsterzero.mind.metainfo.xml"
 
 slots:
   mind:

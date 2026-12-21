@@ -51,7 +51,10 @@ fn live_mysql_backup_restore_suite() {
 
     let schema = restore.schema.expect("schema snapshot after restore");
     assert!(
-        schema.tables.iter().any(|t| t.name == tbl),
+        schema
+            .tables
+            .iter()
+            .any(|t| mind::db::schema::SchemaSnapshot::split_qualified_name(&t.name).1 == tbl),
         "restored schema missing {tbl}"
     );
     let restored = backend

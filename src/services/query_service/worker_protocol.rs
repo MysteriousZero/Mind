@@ -148,7 +148,12 @@ pub fn execute_batch_with_cancel(
         }
     }
 
-    let last_result = last_result.expect("batch must contain at least one statement");
+    let Some(last_result) = last_result else {
+        return Err((
+            0,
+            DbError::InvalidOperation("Batch must contain at least one statement.".into()),
+        ));
+    };
     let schema = if cancel_flag.load(Ordering::SeqCst) {
         Err(DbError::Cancelled)
     } else {
@@ -163,4 +168,45 @@ pub fn execute_batch_with_cancel(
         duration_ms: batch_started.elapsed().as_millis() as u64,
         schema,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::execute_batch_with_cancel;
+    use crate::db::backend::ConnectionConfig;
+    use crate::db::error::DbError;
+    use crate::db::registry::DriverRegistry;
+    use std::sync::atomic::AtomicBool;
+
+    #[test]
+    fn empty_batch_returns_error_instead_of_panicking() {
+        let backend = DriverRegistry::with_builtin_drivers()
+            .connect(&ConnectionConfig::sqlite(":memory:"))
+            .expect("connect in-memory sqlite");
+        for cancelled in [false, true] {
+            let cancel_flag = AtomicBool::new(cancelled);
+            let Err((index, DbError::InvalidOperation(message))) =
+                execute_batch_with_cancel(&*backend, &[], &cancel_flag)
+            else {
+                panic!("empty batch should be invalid even when cancelled={cancelled}");
+            };
+            assert_eq!(index, 0, "no statement was executed");
+            assert_eq!(message, "Batch must contain at least one statement.");
+        }
+    }
+
+    #[test]
+    fn one_statement_returning_no_rows_is_a_valid_batch() {
+        let backend = DriverRegistry::with_builtin_drivers()
+            .connect(&ConnectionConfig::sqlite(":memory:"))
+            .expect("connect in-memory sqlite");
+        let statements = [("SELECT 1 WHERE 0".into(), Vec::new())];
+        let outcome = execute_batch_with_cancel(&*backend, &statements, &AtomicBool::new(false))
+            .expect("a statement with no result rows still counts");
+
+        assert_eq!(outcome.total_statements, 1);
+        assert!(outcome.last_result.rows.is_empty());
+        assert_eq!(outcome.summaries.len(), 1);
+        assert_eq!(outcome.summaries[0].row_count, Some(0));
+    }
 }

@@ -53,7 +53,8 @@ impl MongoDatabase {
             {
                 let sample_cols = sample_field_names(&coll).await;
                 if !sample_cols.is_empty() {
-                    let regex = doc! { "$regex": search, "$options": "i" };
+                    let escaped = escape_regex_literal(search);
+                    let regex = doc! { "$regex": escaped, "$options": "i" };
                     let or_clauses: Vec<Document> = sample_cols
                         .into_iter()
                         .map(|c| doc! { c: regex.clone() })
@@ -237,5 +238,47 @@ impl MongoDatabase {
             }
             Ok(())
         })
+    }
+}
+
+fn escape_regex_literal(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        if matches!(
+            ch,
+            '\\' | '.' | '+' | '*' | '?' | '(' | ')' | '|' | '[' | ']' | '{' | '}' | '^' | '$'
+        ) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_regex_literal;
+
+    #[test]
+    fn escapes_regex_metacharacters_for_literal_search() {
+        assert_eq!(
+            escape_regex_literal("foo[0].bar+(baz)*?^$|{1}\\"),
+            r"foo\[0\]\.bar\+\(baz\)\*\?\^\$\|\{1\}\\"
+        );
+        assert_eq!(escape_regex_literal("plain_text-123"), "plain_text-123");
+    }
+
+    #[test]
+    fn treats_existing_backslashes_as_literal_search_text() {
+        assert_eq!(
+            escape_regex_literal(r"C:\資料\report\.[1]"),
+            r"C:\\資料\\report\\\.\[1\]"
+        );
+    }
+
+    #[test]
+    fn preserves_empty_and_unicode_search_text() {
+        assert_eq!(escape_regex_literal(""), "");
+        assert_eq!(escape_regex_literal("café 資料 🧪 /-"), "café 資料 🧪 /-");
     }
 }

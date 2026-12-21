@@ -55,13 +55,40 @@ impl Default for AppPreferences {
 }
 
 impl AppPreferences {
-    pub fn config_dir() -> PathBuf {
-        let base = std::env::var_os("XDG_CONFIG_HOME")
+    pub(crate) fn resolve_config_dir_with<'a>(
+        get_var: impl Fn(&str) -> Option<&'a str>,
+    ) -> PathBuf {
+        let non_empty = |name: &str| get_var(name).map(str::trim).filter(|s| !s.is_empty());
+
+        let base = non_empty("XDG_CONFIG_HOME")
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .or_else(|| non_empty("APPDATA").map(PathBuf::from))
+            .or_else(|| non_empty("LOCALAPPDATA").map(PathBuf::from))
+            .or_else(|| non_empty("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .or_else(|| {
+                non_empty("USERPROFILE")
+                    .map(|home| PathBuf::from(home).join("AppData").join("Roaming"))
+            })
             .unwrap_or_else(|| PathBuf::from("."));
 
         base.join("mind")
+    }
+
+    pub fn config_dir() -> PathBuf {
+        let xdg = std::env::var("XDG_CONFIG_HOME").ok();
+        let app_data = std::env::var("APPDATA").ok();
+        let local_app_data = std::env::var("LOCALAPPDATA").ok();
+        let home = std::env::var("HOME").ok();
+        let user_profile = std::env::var("USERPROFILE").ok();
+
+        Self::resolve_config_dir_with(|name| match name {
+            "XDG_CONFIG_HOME" => xdg.as_deref(),
+            "APPDATA" => app_data.as_deref(),
+            "LOCALAPPDATA" => local_app_data.as_deref(),
+            "HOME" => home.as_deref(),
+            "USERPROFILE" => user_profile.as_deref(),
+            _ => None,
+        })
     }
 
     pub fn config_path() -> PathBuf {
@@ -274,5 +301,17 @@ mod tests {
         assert_eq!(fallback.editor_font_size, MAX_EDITOR_FONT_SIZE);
         assert_eq!(fallback.tab_width, 4);
         assert_eq!(fallback.browse_page_size, 100);
+    }
+
+    #[test]
+    fn resolves_config_dir_for_xdg_and_windows_envs() {
+        let win = AppPreferences::resolve_config_dir_with(|name| match name {
+            "APPDATA" => Some("C:\\Users\\Alice\\AppData\\Roaming"),
+            _ => None,
+        });
+        assert_eq!(
+            win,
+            std::path::PathBuf::from("C:\\Users\\Alice\\AppData\\Roaming").join("mind")
+        );
     }
 }

@@ -81,11 +81,30 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          sha256sum \
+            "mind-${{ github.ref_name }}-x86_64.flatpak" \
+            "mind-${{ github.ref_name }}-aarch64.flatpak" \
+            "mind-${{ github.ref_name }}-x86_64.rpm" \
+            "mind-${{ github.ref_name }}-aarch64.rpm" \
+            "mind-${{ github.ref_name }}-x86_64.snap" \
+            "mind-${{ github.ref_name }}-aarch64.snap" \
+            "mind-${{ github.ref_name }}-x86_64.deb" \
+            "mind-${{ github.ref_name }}-aarch64.deb" \
+            "mind-${{ github.ref_name }}-x86_64-windows.zip" \
+            "mind-${{ github.ref_name }}-aarch64-windows.zip" \
+            "mind-${{ github.ref_name }}-x86_64-windows-setup.exe" \
+            "mind-${{ github.ref_name }}-aarch64-windows-setup.exe" \
+            > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: Mind ${{ github.ref_name }}
-          prerelease: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
           files: |
             dist/mind-${{ github.ref_name }}-x86_64.flatpak
@@ -98,3 +117,6 @@ jobs:
             dist/mind-${{ github.ref_name }}-aarch64.deb
             dist/mind-${{ github.ref_name }}-x86_64-windows.zip
             dist/mind-${{ github.ref_name }}-aarch64-windows.zip
+            dist/mind-${{ github.ref_name }}-x86_64-windows-setup.exe
+            dist/mind-${{ github.ref_name }}-aarch64-windows-setup.exe
+            dist/SHA256SUMS.txt

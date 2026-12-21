@@ -113,14 +113,40 @@ fn live_mysql_end_to_end_suite() {
 
     // Schema introspection.
     let snapshot = backend.load_schema_snapshot().expect("schema snapshot");
-    assert!(snapshot.tables.iter().any(|t| t.name == customers));
-    assert!(snapshot.tables.iter().any(|t| t.name == orders));
-    let orders_tbl = snapshot.tables.iter().find(|t| t.name == orders).unwrap();
+    assert!(
+        snapshot
+            .tables
+            .iter()
+            .any(
+                |t| mind::db::schema::SchemaSnapshot::split_qualified_name(&t.name).1 == customers
+            )
+    );
+    let orders_tbl = snapshot
+        .tables
+        .iter()
+        .find(|t| mind::db::schema::SchemaSnapshot::split_qualified_name(&t.name).1 == orders)
+        .unwrap();
     assert_eq!(orders_tbl.foreign_keys.len(), 1);
-    assert_eq!(orders_tbl.foreign_keys[0].referenced_table, customers);
-    assert!(snapshot.objects.iter().any(|o| o.name == v_orders));
+    assert_eq!(
+        mind::db::schema::SchemaSnapshot::split_qualified_name(
+            &orders_tbl.foreign_keys[0].referenced_table
+        )
+        .1,
+        customers
+    );
+    assert!(
+        snapshot
+            .objects
+            .iter()
+            .any(|o| mind::db::schema::SchemaSnapshot::split_qualified_name(&o.name).1 == v_orders)
+    );
     assert!(snapshot.objects.iter().any(|o| o.name == idx_cust));
-    assert!(snapshot.objects.iter().any(|o| o.name == sp_ping));
+    assert!(
+        snapshot
+            .objects
+            .iter()
+            .any(|o| mind::db::schema::SchemaSnapshot::split_qualified_name(&o.name).1 == sp_ping)
+    );
 
     // Table browse + inline edit (including PK edit).
     let page = backend

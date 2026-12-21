@@ -52,13 +52,22 @@ fn resolve_table_or_object(
             .tables
             .iter()
             .find(|t| t.name.eq_ignore_ascii_case(resolved_name))
+            .or_else(|| {
+                (!resolved_name.contains('.')).then(|| {
+                    snapshot.tables.iter().find(|t| {
+                        SchemaSnapshot::split_qualified_name(&t.name)
+                            .1
+                            .eq_ignore_ascii_case(resolved_name)
+                    })
+                })?
+            })
         {
             return Some(DefinitionTarget::Table {
                 table_name: table.name.clone(),
             });
         }
-        if let Some(obj) = snapshot.objects.iter().find(|o| {
-            o.name.eq_ignore_ascii_case(resolved_name)
+        let matches_object = |o: &&crate::db::schema::SchemaObject, target: &str| {
+            o.name.eq_ignore_ascii_case(target)
                 || (matches!(
                     o.object_type,
                     SchemaObjectType::Function | SchemaObjectType::Procedure
@@ -66,8 +75,28 @@ fn resolve_table_or_object(
                     .name
                     .split('(')
                     .next()
-                    .is_some_and(|head| head.eq_ignore_ascii_case(resolved_name)))
-        }) {
+                    .is_some_and(|head| head.eq_ignore_ascii_case(target)))
+        };
+        if let Some(obj) = snapshot
+            .objects
+            .iter()
+            .find(|o| matches_object(o, resolved_name))
+            .or_else(|| {
+                (!resolved_name.contains('.')).then(|| {
+                    snapshot.objects.iter().find(|o| {
+                        let (_, unqualified) = SchemaSnapshot::split_qualified_name(&o.name);
+                        unqualified.eq_ignore_ascii_case(resolved_name)
+                            || (matches!(
+                                o.object_type,
+                                SchemaObjectType::Function | SchemaObjectType::Procedure
+                            ) && unqualified
+                                .split('(')
+                                .next()
+                                .is_some_and(|head| head.eq_ignore_ascii_case(resolved_name)))
+                    })
+                })?
+            })
+        {
             return Some(DefinitionTarget::Object {
                 object_type: obj.object_type.clone(),
                 name: obj.name.clone(),
@@ -87,7 +116,16 @@ fn resolve_column_on_table(
     let table = schema
         .tables
         .iter()
-        .find(|t| t.name.eq_ignore_ascii_case(table_name))?;
+        .find(|t| t.name.eq_ignore_ascii_case(table_name))
+        .or_else(|| {
+            (!table_name.contains('.')).then(|| {
+                schema.tables.iter().find(|t| {
+                    SchemaSnapshot::split_qualified_name(&t.name)
+                        .1
+                        .eq_ignore_ascii_case(table_name)
+                })
+            })?
+        })?;
     let col = table
         .columns
         .iter()

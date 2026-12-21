@@ -3,11 +3,14 @@
 ## Editor Capabilities
 
 - **Dialect-aware parsing:** Automatically adapts lexing, formatting, completion, and error
-  reporting when switching between SQLite and PostgreSQL connections.
+  reporting when switching between SQLite, PostgreSQL, and MySQL connections.
+- **MongoDB MQL editor:** MongoDB connections use a dedicated MQL lexer/formatter with collection
+  completion and syntax diagnostics.
 - **Statement execution:** Execute the statement at your cursor (`Ctrl+Return`) or execute all
   statements in a script sequentially (`Ctrl+Shift+Return`).
-- **Bind parameters:** Queries with `:name`, `@name`, `?1`, `$1`, or `?` placeholders prompt cleanly
-  for bound values before execution.
+- **Bind parameters (SQL only):** SQL queries (SQLite, PostgreSQL, MySQL) with `:name`, `@name`,
+  `?1`, `$1`, or `?` placeholders prompt cleanly for bound values before execution. MongoDB MQL
+  does not support bind parameters.
 - **Formatting & diagnostics:** Format SQL (`Ctrl+Shift+F`), inspect local syntax warnings and
   backend diagnostics (`EXPLAIN` / savepoints), autocomplete tables/columns/aliases/types, and jump
   to definitions (`F12`).
@@ -26,6 +29,7 @@ All shortcuts can be inspected anytime via **Help → Shortcuts** (`Ctrl+/`) and
 | File & Connections | Open | `Ctrl+O` |
 | File & Connections | Connect | `Ctrl+K` |
 | File & Connections | Disconnect | `Ctrl+W` |
+| File & Connections | Quit | `Ctrl+Q` |
 | Query & Editor | New Query Tab | `Ctrl+T` |
 | Query & Editor | Close Query Tab | `Ctrl+Shift+W` |
 | Query & Editor | Execute Query | `Ctrl+Return` |
@@ -36,6 +40,8 @@ All shortcuts can be inspected anytime via **Help → Shortcuts** (`Ctrl+/`) and
 | Query & Editor | Find and Replace | `Ctrl+Shift+H` |
 | Query & Editor | Go to Definition | `F12` |
 | Query & Editor | Save Query | `Ctrl+S` |
+| View & Tools | Toggle Schema Browser | *(unbound)* |
+| View & Tools | Toggle Results Panel | *(unbound)* |
 | View & Tools | Toggle Editor Toolbar | `Ctrl+Shift+B` |
 | View & Tools | Schema Diagram (ERD) | `Ctrl+Shift+D` |
 | View & Tools | Query History | `Ctrl+H` |

@@ -9,6 +9,9 @@ The left sidebar organizes objects cleanly by engine:
 - **PostgreSQL:** Grouped by schema (`public` and user schemas) with Tables, Views, Materialized
   Views, Foreign Tables, Indexes, Triggers, Functions, Procedures, Sequences, and Custom Types
   (Enums, Domains, and Composites).
+- **MySQL:** Grouped by database/schema with Tables, Views, Indexes, Triggers, Functions, and
+  Procedures.
+- **MongoDB:** Collections with sampled schema inference and Index inspection.
 
 Double-clicking a table opens it directly in the **Data Browser**. Right-clicking or using object
 actions lets you inspect definitions, rows, or generate SQL snippets.

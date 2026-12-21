@@ -38,7 +38,8 @@ Open the **Database** menu for engine maintenance and inspection tools:
     Queries, Idle-in-Transaction Sessions, Locks & Blocking Queries, Table Scan Statistics, Index
     Usage Statistics, and Unused Indexes.
 - **MySQL:**
-  - `ANALYZE TABLE`, `OPTIMIZE TABLE`, `CHECK TABLE`, and `REPAIR TABLE`
+  - `ANALYZE TABLE`, `OPTIMIZE TABLE`, and `CHECK TABLE` (`REPAIR TABLE` can be run manually in
+    the SQL editor)
   - External **Backup & Restore** via `mysqldump` and `mysql` using temporary `0600` `--defaults-extra-file` credentials and TLS options.
   - Read-only **Administration** views: Database Size, Table & Index Sizes, Active Processes,
     Locks, Table Scan Statistics, Index Usage, and Unused Indexes.

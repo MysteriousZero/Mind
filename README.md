@@ -31,9 +31,10 @@ OS keyring secret isolation, and explicit TLS verification.
   editing, row insert/delete, explicit `NULL` handling, and transaction state controls
   (`BEGIN` / `COMMIT` / `ROLLBACK`).
 - **Export, Import & Maintenance:** Export results to CSV or JSON, import RFC 4180 CSVs, run
-  SQLite online backups, restores, and integrity/foreign-key checks, run PostgreSQL maintenance
-  (`ANALYZE`, `VACUUM`, `REINDEX`, `REFRESH MATERIALIZED VIEW`), and inspect read-only PostgreSQL
-  server statistics.
+  SQLite online backups, restores, and integrity/foreign-key checks, run PostgreSQL and MySQL
+  maintenance (`ANALYZE`, `VACUUM`, `REINDEX`, `REFRESH MATERIALIZED VIEW`, `OPTIMIZE TABLE`,
+  `CHECK TABLE`) and dump/restore (`pg_dump`/`pg_restore`, `mysqldump`/`mysql`), manage MongoDB
+  collections/indexes and `mongodump`/`mongorestore`, and inspect read-only server statistics.
 - **Desktop UX:** Follow System, Light, or Dark Adwaita modes (including live desktop portal
   color-scheme updates), switch between paired GtkSourceView scheme presets or custom `.toml`
   themes via **Settings → Appearance** (with live preview, contrast warnings, and import/export),

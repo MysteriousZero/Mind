@@ -80,3 +80,39 @@ fn saves_lists_and_deletes_saved_queries() {
             .is_empty()
     );
 }
+
+#[test]
+fn resolves_per_user_store_path_for_xdg_and_windows_envs() {
+    use std::path::PathBuf;
+
+    let xdg = super::resolve_store_path_with(|name| match name {
+        "XDG_DATA_HOME" => Some("/xdg/data"),
+        "LOCALAPPDATA" => Some("C:\\Users\\Alice\\AppData\\Local"),
+        _ => None,
+    });
+    assert_eq!(xdg, PathBuf::from("/xdg/data/mind/mind.db"));
+
+    let win_local = super::resolve_store_path_with(|name| match name {
+        "LOCALAPPDATA" => Some("C:\\Users\\Alice\\AppData\\Local"),
+        _ => None,
+    });
+    assert_eq!(
+        win_local,
+        PathBuf::from("C:\\Users\\Alice\\AppData\\Local")
+            .join("mind")
+            .join("mind.db")
+    );
+
+    let win_profile = super::resolve_store_path_with(|name| match name {
+        "USERPROFILE" => Some("C:\\Users\\Alice"),
+        _ => None,
+    });
+    assert_eq!(
+        win_profile,
+        PathBuf::from("C:\\Users\\Alice")
+            .join("AppData")
+            .join("Local")
+            .join("mind")
+            .join("mind.db")
+    );
+}

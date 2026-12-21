@@ -36,7 +36,11 @@ pub(super) fn load_indexes(
         snapshot.objects.push(SchemaObject {
             name: idx_name,
             object_type: SchemaObjectType::Index,
-            table_name: Some(tbl),
+            table_name: Some(super::format_mysql_qualified(
+                active_schema,
+                active_schema,
+                &tbl,
+            )),
             detail: Some(format!("{uniqueness} ({idx_type})")),
             sql: Some(format!("({cols})")),
         });
@@ -61,9 +65,10 @@ pub(super) fn load_triggers(
         .map_err(|e| map_mysql_error("load MySQL triggers", e))?;
     for r in &trg_rows {
         snapshot.objects.push(SchemaObject {
-            name: row_string(r, 0),
+            name: super::format_mysql_qualified(active_schema, active_schema, &row_string(r, 0)),
             object_type: SchemaObjectType::Trigger,
-            table_name: row_opt_string(r, 1),
+            table_name: row_opt_string(r, 1)
+                .map(|tbl| super::format_mysql_qualified(active_schema, active_schema, &tbl)),
             detail: Some(format!("{} {}", row_string(r, 2), row_string(r, 3))),
             sql: row_opt_string(r, 4),
         });
@@ -96,7 +101,7 @@ pub(super) fn load_routines(
             SchemaObjectType::Function
         };
         snapshot.objects.push(SchemaObject {
-            name,
+            name: super::format_mysql_qualified(active_schema, active_schema, &name),
             object_type,
             table_name: None,
             detail: ret,

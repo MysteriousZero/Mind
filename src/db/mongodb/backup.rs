@@ -100,7 +100,7 @@ impl MongoDatabase {
     pub fn backup_to(&self, dest_path: &Path) -> DbResult<BackupReport> {
         check_mongo_tool("mongodump")?;
         let started = Instant::now();
-        let cfg_guard = write_secret_uri_config(&self.sanitized_or_raw_uri())?;
+        let cfg_guard = write_secret_uri_config(&self.raw_uri())?;
 
         let mut cmd = Command::new("mongodump");
         cmd.arg("--config")
@@ -140,7 +140,7 @@ impl MongoDatabase {
         }
 
         let started = Instant::now();
-        let cfg_guard = write_secret_uri_config(&self.sanitized_or_raw_uri())?;
+        let cfg_guard = write_secret_uri_config(&self.raw_uri())?;
 
         let mut cmd = Command::new("mongorestore");
         cmd.arg("--config")

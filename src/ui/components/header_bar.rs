@@ -12,11 +12,16 @@ pub struct HeaderBarWidgets {
     pub view_menu: Option<ViewMenuPanel>,
 }
 
+pub fn set_button_tooltip_and_label(button: &Button, text: &str) {
+    button.set_tooltip_text(Some(text));
+    button.update_property(&[gtk::accessible::Property::Label(text)]);
+}
+
 fn icon_button(icon_name: &str, tooltip: &str) -> Button {
     let button = Button::new();
 
     button.set_child(Some(&icon::image(icon_name)));
-    button.set_tooltip_text(Some(tooltip));
+    set_button_tooltip_and_label(&button, tooltip);
     button.add_css_class("flat");
 
     button
@@ -39,6 +44,7 @@ pub fn build(
     let menu_button = MenuButton::new();
     menu_button.set_child(Some(&icon::image("menu")));
     menu_button.set_tooltip_text(Some("Application menu"));
+    menu_button.update_property(&[gtk::accessible::Property::Label("Application menu")]);
     menu_button.add_css_class("flat");
     let view_menu = if let Some(model) = menu_model {
         let panel = ViewMenuPanel::build();

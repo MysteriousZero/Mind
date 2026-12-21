@@ -1,12 +1,12 @@
 # SQL Tooling & Interactive ERD
 
-Mind uses a shared dialect contract (`SqlDialect::Sqlite` and `SqlDialect::PostgreSql` in
+Mind uses a shared dialect contract (`SqlDialect::Sqlite`, `SqlDialect::PostgreSql`, and `SqlDialect::MySql` in
 `src/services/sql/dialect.rs`) so lexing, formatting, diagnostics, completion, parameter extraction,
 and navigation stay consistent with the active database engine.
 
 ```mermaid
 flowchart LR
-  Input["SQL Buffer Text"] --> Lexer["Dialect Lexer (sqlite.rs / postgres.rs)"]
+  Input["SQL Buffer Text"] --> Lexer["Dialect Lexer (sqlite.rs / postgres.rs / mysql.rs)"]
   Lexer --> Format["SQL Formatter"]
   Lexer --> Diag["Local Diagnostics + Server EXPLAIN/Savepoint"]
   Lexer --> Params["Bind Parameter Extractor"]
