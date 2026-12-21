@@ -38,7 +38,7 @@ jobs:
       # x64 uses the MSVC toolchain and gvsbuild.
       - name: Set up uv
         if: matrix.arch == 'x64'
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v7
 
       - name: Build GTK runtime
         if: matrix.arch == 'x64'
