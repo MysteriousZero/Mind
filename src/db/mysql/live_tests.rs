@@ -1,0 +1,193 @@
+use crate::db::backend::{
+    ConnectionConfig, CsvImportRequest, InspectionReportKind, IntegrityCheckMode,
+    MaintenanceOperation,
+};
+use crate::db::query::{CellValue, RowLocator, TableQuery};
+use crate::db::registry::DriverRegistry;
+
+fn test_config_from_env() -> Option<ConnectionConfig> {
+    let raw = std::env::var("MIND_TEST_MYSQL_URL").ok()?;
+    let stripped = raw.strip_prefix("mysql://")?;
+    let (auth, rest) = stripped.split_once('@')?;
+    let (user, password) = auth.split_once(':').unwrap_or((auth, ""));
+    let (host_port, database) = rest.split_once('/').unwrap_or((rest, ""));
+    let (host, port) = host_port.split_once(':').unwrap_or((host_port, "3306"));
+
+    let mut cfg = ConnectionConfig::new("mysql")
+        .with_param("host", host)
+        .with_param("port", port)
+        .with_param("user", user)
+        .with_param("sslmode", "disable");
+    if !password.is_empty() {
+        cfg = cfg.with_param("password", password);
+    }
+    if !database.is_empty() {
+        cfg = cfg.with_param("database", database);
+    }
+    Some(cfg)
+}
+
+#[test]
+fn live_mysql_end_to_end_suite() {
+    let Some(cfg) = test_config_from_env() else {
+        return;
+    };
+
+    let registry = DriverRegistry::with_builtin_drivers();
+    let backend = registry.connect(&cfg).expect("connect live mysql");
+    assert_eq!(backend.driver_id(), "mysql");
+
+    // Clean slate + schema objects (tables, FK, index, view, trigger, routine).
+    for stmt in [
+        "DROP VIEW IF EXISTS v_orders",
+        "DROP TRIGGER IF EXISTS trg_orders_ai",
+        "DROP PROCEDURE IF EXISTS sp_ping",
+        "DROP TABLE IF EXISTS orders",
+        "DROP TABLE IF EXISTS customers",
+        "DROP TABLE IF EXISTS csv_items",
+        "CREATE TABLE customers (id INT PRIMARY KEY, name VARCHAR(64) NOT NULL, created_on DATE)",
+        "CREATE TABLE orders (id INT PRIMARY KEY, customer_id INT NOT NULL, total DOUBLE, INDEX idx_cust (customer_id), CONSTRAINT fk_cust FOREIGN KEY (customer_id) REFERENCES customers(id) ON UPDATE CASCADE ON DELETE CASCADE)",
+        "CREATE VIEW v_orders AS SELECT id, customer_id, total FROM orders",
+        "CREATE PROCEDURE sp_ping() SELECT 1",
+    ] {
+        backend.execute_with_params(stmt, &[]).expect(stmt);
+    }
+
+    // Transactions & rollback/commit.
+    backend.begin_transaction().expect("begin tx");
+    assert!(backend.in_transaction());
+    backend
+        .insert_table_row(
+            "customers",
+            &[
+                ("id".into(), CellValue::Integer(1)),
+                ("name".into(), CellValue::Text("Temp".into())),
+            ],
+        )
+        .expect("insert in tx");
+    backend.rollback_transaction().expect("rollback tx");
+    assert!(!backend.in_transaction());
+
+    backend
+        .insert_table_row(
+            "customers",
+            &[
+                ("id".into(), CellValue::Integer(1)),
+                ("name".into(), CellValue::Text("Alice".into())),
+                ("created_on".into(), CellValue::Text("2026-12-21".into())),
+            ],
+        )
+        .expect("insert customer");
+    backend
+        .insert_table_row(
+            "orders",
+            &[
+                ("id".into(), CellValue::Integer(10)),
+                ("customer_id".into(), CellValue::Integer(1)),
+                ("total".into(), CellValue::Float(42.5)),
+            ],
+        )
+        .expect("insert order");
+
+    // Temporal value formatting.
+    let res = backend
+        .execute_with_params("SELECT created_on FROM customers WHERE id = ?", &[CellValue::Integer(1)])
+        .expect("select date");
+    assert_eq!(res.rows[0][0], CellValue::Text("2026-12-21".into()));
+
+    // Schema introspection.
+    let snapshot = backend.load_schema_snapshot().expect("schema snapshot");
+    assert!(snapshot.tables.iter().any(|t| t.name == "customers"));
+    assert!(snapshot.tables.iter().any(|t| t.name == "orders"));
+    let orders_tbl = snapshot.tables.iter().find(|t| t.name == "orders").unwrap();
+    assert_eq!(orders_tbl.foreign_keys.len(), 1);
+    assert_eq!(orders_tbl.foreign_keys[0].referenced_table, "customers");
+    assert!(snapshot.objects.iter().any(|o| o.name == "v_orders"));
+    assert!(snapshot.objects.iter().any(|o| o.name == "idx_cust"));
+    assert!(snapshot.objects.iter().any(|o| o.name == "sp_ping"));
+
+    // Table browse + inline edit (including PK edit).
+    let page = backend
+        .fetch_table_rows(&TableQuery {
+            table_name: "customers".into(),
+            limit: 50,
+            offset: 0,
+            sort_column: Some("id".into()),
+            sort_direction: None,
+            filter_where: None,
+            search_text: Some("Alice".into()),
+        })
+        .expect("fetch table rows");
+    assert!(page.editable);
+    assert_eq!(page.total_rows, 1);
+    let loc = page.row_locators[0].clone().expect("pk locator");
+
+    let (updated_row, updated_loc) = backend
+        .update_table_cell("customers", &loc, "name", &CellValue::Text("Alicia".into()))
+        .expect("update non-pk cell");
+    assert_eq!(updated_row.len(), 3);
+    assert_eq!(updated_row[1], CellValue::Text("Alicia".into()));
+
+    let (_, new_pk_loc) = backend
+        .update_table_cell("customers", &updated_loc, "id", &CellValue::Integer(2))
+        .expect("update pk cell");
+    assert_eq!(
+        new_pk_loc,
+        RowLocator::PrimaryKey(vec![("id".into(), CellValue::Integer(2))])
+    );
+    backend
+        .delete_table_row("customers", &new_pk_loc)
+        .expect("delete customer");
+
+    // EXPLAIN & validation with offset.
+    let plan = backend
+        .explain_query_plan_with_params("SELECT * FROM customers WHERE id = ?", &[CellValue::Integer(1)])
+        .expect("explain");
+    assert!(!plan.is_empty());
+
+    let issues = backend.validate_statements(&[
+        (0, "SELECT * FROM customers;".into()),
+        (25, "SELECT * FORM customers;".into()),
+    ]);
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].statement_offset, 25);
+
+    // CSV import.
+    let csv = backend
+        .import_csv(&CsvImportRequest {
+            table_name: "csv_items".into(),
+            create_table: true,
+            columns: vec![
+                ("id".into(), "INTEGER".into()),
+                ("label".into(), "TEXT".into()),
+            ],
+            rows: vec![
+                vec![CellValue::Integer(1), CellValue::Text("one".into())],
+                vec![CellValue::Integer(2), CellValue::Text("two".into())],
+            ],
+        })
+        .expect("csv import");
+    assert_eq!(csv.rows_imported, 2);
+
+    // Maintenance & CHECK TABLE.
+    backend
+        .run_maintenance(&MaintenanceOperation::Analyze {
+            target: Some("csv_items".into()),
+        })
+        .expect("analyze table");
+    let check = backend
+        .run_integrity_check(IntegrityCheckMode::Quick)
+        .expect("check table");
+    assert!(check.ok, "unexpected integrity issues: {:?}", check.issues);
+
+    // Admin stats & cancel token.
+    let size = backend
+        .inspect_stats(InspectionReportKind::DatabaseSize)
+        .expect("db size");
+    assert!(!size.result.rows.is_empty());
+    let activity = backend
+        .inspect_stats(InspectionReportKind::ActivityMonitor)
+        .expect("activity monitor");
+    assert!(!activity.result.rows.is_empty());
+    backend.cancel_token().cancel();
+}
