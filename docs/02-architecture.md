@@ -20,6 +20,7 @@ flowchart TD
 
   subgraph Services["src/services — Pure Logic & Workers"]
     Sql["sql/ — Dialect Lexer, Formatter, Diagnostics, Completion, Scope"]
+    Mql["mql/ — MQL Diagnostics, Formatting & Completion"]
     Erd["erd/ — Graph Model & Sugiyama-style Layout"]
     Worker["query_service/worker.rs — DbSession Worker Thread"]
   end
@@ -28,6 +29,8 @@ flowchart TD
     Backend["backend.rs & registry.rs — DatabaseBackend + DriverRegistry"]
     Sqlite["sqlite/ — rusqlite Backend, Backup, Diagnostics"]
     Postgres["postgres/ — postgres + rustls TLS, Schema, Admin"]
+    Mysql["mysql/ — mysql + rustls TLS, Schema, Admin"]
+    Mongo["mongodb/ — mongodb + rustls, MQL, BSON, Backup"]
     Stores["Local Stores — connections, history, editor_session, keyring"]
   end
 
@@ -37,6 +40,8 @@ flowchart TD
   Worker --> Backend
   Backend --> Sqlite
   Backend --> Postgres
+  Backend --> Mysql
+  Backend --> Mongo
   State --> Stores
 
   style UI fill:#1e3a8a,stroke:#3b82f6,color:#fff
@@ -63,8 +68,8 @@ flowchart TD
 4. **`src/db/`**:
    - `DatabaseBackend` trait defines driver capabilities (`BackendCapabilities`), schema loading,
      SQL execution/validation/explain, transactions, table browsing/mutations, maintenance, and backup.
-   - `DriverRegistry` resolves a `ConnectionConfig` (`driver` + params) to either `SqliteBackend`
-     or `PostgresBackend`.
+   - `DriverRegistry` resolves a `ConnectionConfig` (`driver` + params) to `SqliteBackend`,
+     `PostgresBackend`, `MysqlBackend`, or `MongoBackend`.
    - Local SQLite persistence stores (`ConnectionStore`, `HistoryStore`, `EditorSessionStore`) track
      saved connections, history, saved queries, and open tab state inside `$XDG_DATA_HOME/mind/mind.db`.
 

@@ -7,9 +7,9 @@ constraints, or architectural boundaries change. End-user instructions live in t
 
 | Document | Purpose |
 | --- | --- |
-| [Features & Workflows](01-features-and-workflows.md) | Implemented UI flows for SQLite and PostgreSQL |
+| [Features & Workflows](01-features-and-workflows.md) | Implemented UI flows for SQLite, PostgreSQL, MySQL, and MongoDB |
 | [Architecture](02-architecture.md) | Layer boundaries, `DatabaseBackend`, and worker concurrency |
-| [Data Security & Privacy](03-data-security-and-privacy.md) | Trust boundaries, OS keyring isolation, and PostgreSQL TLS |
+| [Data Security & Privacy](03-data-security-and-privacy.md) | Trust boundaries, OS keyring isolation, and TLS configuration |
 | [SQL Tooling & ERD](04-sql-tooling-and-erd.md) | Dialect-aware lexer, formatter, diagnostics, completion, and ERD |
 | [Roadmap](05-roadmap.md) | Completed phases and upcoming DBMS engines |
 | [MongoDB Guide](06-mongodb-guide.md) | MongoDB TLS, auth, MQL reference, BSON editing, and limitations |

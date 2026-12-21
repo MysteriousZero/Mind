@@ -29,14 +29,18 @@
 - [x] Read-only PostgreSQL Administration views (`pg_stat_activity`, locks, sizes, index stats)
 - [x] Redesigned `Open` / `Connect` dialogs (Devicon DBMS tabs) and compact `View` popover
 
+### Phase 5 — Multi-Engine Expansion & Packaging Workflows
+- [x] **MySQL** driver backend, TLS (`mysql` + `rustls`), OS keyring, admin/maintenance actions, CSV import, and SQL dialect support
+- [x] **MongoDB** driver backend, TLS (`rustls`), OS keyring, URI sanitization, MQL parser/editor, BSON-preserving CRUD, `ClientSession` transactions, `mongodump`/`mongorestore` backup/restore, and Testcontainers live suite
+- [x] Automated CI/CD packaging workflows for **DEB**, **RPM**, **Flatpak**, **Snap**, and **Windows** (`.github/workflows/`)
+
 ---
 
 ## Upcoming Engines & Planned Work
 
-- [x] **MySQL** driver backend, TLS, keyring, admin/maintenance actions, CSV import, and SQL dialect support
 - [ ] **MariaDB** dedicated driver branding/dialect polish
 - [ ] **DuckDB** local analytics backend support
-- [x] **MongoDB** driver backend, TLS, keyring, collection browsing/CRUD, and command execution
 - [ ] **Redis** inspection backend (matching upcoming tab in `Connect`)
+- [ ] **SQL Server** backend support (matching upcoming tab in `Connect`)
 - [ ] SSH tunnel support for remote network database servers
-- [ ] Release packaging (AppImage / Flatpak / AUR metadata and signed release artifacts)
+- [ ] Additional release packaging (AppImage, AUR metadata, and signed release artifacts)

@@ -2,27 +2,28 @@
 ![Minimal SQL Client](/docs/screenshots/query-editor-transaction.png)
 
 Mind is a lean, local-first desktop database client built with Rust, GTK4, and GtkSourceView 5.
-It currently supports **SQLite** and **PostgreSQL** with zero telemetry, local workspace storage,
-OS keyring secret isolation, and explicit PostgreSQL TLS verification.
+It currently supports **SQLite**, **PostgreSQL**, **MySQL**, and **MongoDB** with zero telemetry, local workspace storage,
+OS keyring secret isolation, and explicit TLS verification.
 
 **Quick links:** [User Wiki](https://github.com/SamsterZero/Mind/wiki) ·
 [Architecture](docs/02-architecture.md) ·
 [Security & Privacy](docs/03-data-security-and-privacy.md) ·
+[MongoDB Guide](docs/06-mongodb-guide.md) ·
 [Contributing](CONTRIBUTING.md)
 
 ## What it does
 
-- **SQLite and PostgreSQL connections:** Open recent files or saved profiles with instant search
+- **SQLite, PostgreSQL, MySQL, and MongoDB connections:** Open recent files or saved profiles with instant search
   (`Ctrl+O`), or start a new connection (`Ctrl+K`) via dedicated DBMS tabs with Devicon icons.
 
 ![Main workspace](/docs/screenshots/main-workspace.png)
 
-- **Dialect-aware SQL editor:** Multi-tab editor with session recovery, custom SQLite and
-  PostgreSQL lexers (including `$$` dollar quotes, `::` casts, and `BEGIN...END` blocks),
-  formatting, diagnostics, schema-aware autocomplete, bind parameters, and Go to Definition (`F12`).
-- **Schema Explorer & Interactive ERD:** Browse SQLite tables, views, indexes, and triggers, or
-  PostgreSQL schemas, tables, materialized views, foreign tables, functions, procedures,
-  sequences, and custom enum/domain/composite types alongside a pan/zoom/drag ERD canvas.
+- **Dialect-aware SQL & MQL editor:** Multi-tab editor with session recovery, custom SQLite,
+  PostgreSQL, and MySQL lexers (including `$$` dollar quotes, `::` casts, and `BEGIN...END` blocks),
+  dedicated MongoDB MQL syntax/completion/diagnostics/formatting, bind parameters, and Go to Definition (`F12`).
+- **Schema Explorer & Interactive ERD:** Browse SQLite, PostgreSQL, and MySQL schemas, tables,
+  views, indexes, triggers, functions, procedures, sequences, and custom types alongside a
+  pan/zoom/drag ERD canvas, plus sampled MongoDB schema inference and index inspection.
 
 ![Schema Browser with ERD](/docs/screenshots/schema-browser-erd.png)
 
@@ -50,10 +51,12 @@ Mind runs purely as a local desktop application without telemetry or cloud sync:
   shortcuts are stored in `$XDG_CONFIG_HOME/mind/settings.ini` (default
   `~/.config/mind/settings.ini`), and user-created themes are stored as `.toml` files in
   `$XDG_CONFIG_HOME/mind/themes/` (default `~/.config/mind/themes/`).
-- **Secrets:** PostgreSQL passwords are never written into config files or `mind.db`. When enabled,
-  they are stored exclusively in the system D-Bus Secret Service (`org.freedesktop.secrets`).
-- **Transport security:** PostgreSQL connections use `rustls` with configurable SSL modes
-  (`prefer`, `require`, `verify-ca`, `verify-full`, `disable`) and optional PEM Root CA paths.
+- **Secrets:** PostgreSQL, MySQL, and MongoDB passwords (including passwords embedded in
+  MongoDB URIs) are never written into config files or `mind.db`. When enabled, they are stored
+  exclusively in the system D-Bus Secret Service (`org.freedesktop.secrets`).
+- **Transport security:** PostgreSQL, MySQL, and MongoDB connections use `rustls` with configurable
+  TLS modes and optional PEM Root CA paths (MongoDB defaults to `Require` on remote hosts and
+  `Disable` on loopback).
 
 See [Data Security & Privacy](docs/03-data-security-and-privacy.md) for the full trust model.
 

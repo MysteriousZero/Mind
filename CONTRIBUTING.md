@@ -27,19 +27,26 @@ cargo run
 ```
 
 No external services are required for SQLite workflows or the unit test suite. For manual
-PostgreSQL verification, run a local PostgreSQL instance (with TLS if testing SSL modes).
+PostgreSQL, MySQL, or MongoDB verification, run a local instance (with TLS if testing SSL modes).
+To run the live MongoDB integration suite via Testcontainers (Docker or Podman socket):
+
+```sh
+MIND_TEST_CONTAINERS=1 cargo test live_mongodb_end_to_end_suite -- --nocapture
+```
+
+Or target an existing MongoDB instance directly with `MIND_TEST_MONGODB_URL`.
 
 ## Validate a change
 
 ```sh
 cargo fmt --check
-cargo clippy --all-targets
+cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 ```
 
-When modifying SQLite or PostgreSQL features:
+When modifying database backends or shared abstractions:
 
-- Verify SQLite workflows remain unaffected when adding PostgreSQL-specific capabilities.
+- Verify SQLite, PostgreSQL, MySQL, and MongoDB workflows remain unaffected when touching shared code.
 - Keep `VACUUM` / `REINDEX` transaction guards intact.
 - Never store passwords in `settings.ini` or `mind.db`.
 
