@@ -34,11 +34,26 @@ fn write_secret_uri_config(uri: &str) -> DbResult<TempConfigGuard> {
         DbError::InvalidOperation(format!("Failed to create temporary MongoDB config: {e}"))
     })?;
     let guard = TempConfigGuard(path);
-    let escaped = uri.replace('"', "\\\"");
+    let escaped = escape_yaml_double_quoted(uri);
     writeln!(file, "uri: \"{escaped}\"").map_err(|e| {
         DbError::InvalidOperation(format!("Failed to write temporary MongoDB config: {e}"))
     })?;
     Ok(guard)
+}
+
+fn escape_yaml_double_quoted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 pub(super) fn check_mongo_tool(tool: &str) -> DbResult<()> {
@@ -159,8 +174,17 @@ impl MongoDatabase {
 
 #[cfg(test)]
 mod tests {
-    use super::{check_mongo_tool, verify_restore_matched_collections};
+    use super::{check_mongo_tool, escape_yaml_double_quoted, verify_restore_matched_collections};
     use std::path::Path;
+
+    #[test]
+    fn escapes_yaml_double_quoted_special_chars() {
+        let raw = "mongodb://u:p\\a\"s\ns\r\t@host/db";
+        assert_eq!(
+            escape_yaml_double_quoted(raw),
+            r#"mongodb://u:p\\a\"s\ns\r\t@host/db"#
+        );
+    }
 
     #[test]
     fn missing_external_mongo_tool_reports_actionable_error() {

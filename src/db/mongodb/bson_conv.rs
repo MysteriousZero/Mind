@@ -172,7 +172,7 @@ fn parse_regex_literal(trimmed: &str) -> DbResult<Bson> {
     ))
 }
 
-fn parse_extended_json_bson(raw: &str) -> DbResult<Bson> {
+pub(super) fn parse_extended_json_bson(raw: &str) -> DbResult<Bson> {
     let val: serde_json::Value = serde_json::from_str(raw)
         .map_err(|e| DbError::InvalidOperation(format!("Invalid JSON value '{raw}': {e}")))?;
     Bson::try_from(val)

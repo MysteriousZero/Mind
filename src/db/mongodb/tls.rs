@@ -81,7 +81,7 @@ pub(super) fn is_local_mongo_host(host: &str) -> bool {
     normalized.eq_ignore_ascii_case("localhost") || normalized == "127.0.0.1" || normalized == "::1"
 }
 
-pub(super) fn uri_specifies_tls(uri: &str) -> bool {
+pub fn uri_specifies_tls(uri: &str) -> bool {
     let lower = uri.trim().to_ascii_lowercase();
     lower.starts_with("mongodb+srv://")
         || lower.contains("tls=")

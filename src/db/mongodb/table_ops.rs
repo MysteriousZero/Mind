@@ -1,5 +1,6 @@
 use super::bson_conv::{
     bson_to_cell, cell_to_bson, cell_to_typed_bson, docs_to_query_result, infer_bson_type,
+    parse_extended_json_bson,
 };
 use super::connection::MongoDatabase;
 use super::uri::{collect_cursor, collect_session_cursor, map_mongo_err};
@@ -107,11 +108,7 @@ impl MongoDatabase {
             }
             let locators = if editable {
                 docs.iter()
-                    .map(|d| {
-                        d.get("_id").map(|id| {
-                            RowLocator::PrimaryKey(vec![("_id".into(), bson_to_cell(id))])
-                        })
-                    })
+                    .map(|d| d.get("_id").map(build_id_locator))
                     .collect()
             } else {
                 vec![None; docs.len()]
@@ -145,6 +142,7 @@ impl MongoDatabase {
                 "MongoDB `_id` is immutable and cannot be edited in-place.".into(),
             ));
         }
+        validate_inline_field_name(column_name)?;
         let filter = doc! { "_id": id_bson };
 
         let mut checkout = self.checkout_session()?;
@@ -239,17 +237,37 @@ impl MongoDatabase {
     }
 }
 
-fn extract_id_bson(locator: &RowLocator) -> DbResult<Bson> {
+pub(super) fn validate_inline_field_name(column_name: &str) -> DbResult<()> {
+    if column_name.contains('.') || column_name.starts_with('$') {
+        return Err(DbError::InvalidOperation(format!(
+            "Inline editing of field '{column_name}' containing '.' or starting with '$' is not supported."
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn build_id_locator(id: &Bson) -> RowLocator {
+    let ext = id.clone().into_canonical_extjson().to_string();
+    RowLocator::PrimaryKey(vec![
+        ("_id".into(), bson_to_cell(id)),
+        ("_id_extjson".into(), CellValue::Text(ext)),
+    ])
+}
+
+pub(super) fn extract_id_bson(locator: &RowLocator) -> DbResult<Bson> {
     let RowLocator::PrimaryKey(pairs) = locator else {
         return Err(DbError::InvalidOperation(
             "MongoDB document mutations require `_id` locator.".into(),
         ));
     };
+    if let Some((_, CellValue::Text(ext))) = pairs.iter().find(|(k, _)| k == "_id_extjson") {
+        return parse_extended_json_bson(ext);
+    }
     let (_, val) = pairs
         .iter()
         .find(|(k, _)| k == "_id")
         .ok_or_else(|| DbError::InvalidOperation("Missing `_id` in row locator.".into()))?;
-    cell_to_bson(val, true)
+    cell_to_bson(val, false)
 }
 
 async fn sample_field_names(coll: &mongodb::Collection<Document>) -> Vec<String> {

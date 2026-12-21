@@ -5,7 +5,7 @@ use super::keyring::{
 use super::layout::attach_grid_rows;
 use crate::db::backend::ConnectionConfig;
 use crate::db::keyring;
-use crate::db::mongodb::MongoTlsMode;
+use crate::db::mongodb::{MongoTlsMode, tls::uri_specifies_tls};
 use gtk::prelude::*;
 use gtk::{
     Box as GtkBox, Button, CheckButton, DropDown, Entry, Grid, Orientation, PasswordEntry,
@@ -30,6 +30,7 @@ pub(crate) struct MongoForm {
     uri_entry: Entry,
     sync_tls: Rc<dyn Fn()>,
     has_stored_secret: Rc<Cell<bool>>,
+    user_touched_ssl: Rc<Cell<bool>>,
     keyring_available: bool,
     original_key: Option<String>,
     original_user: Option<String>,
@@ -167,6 +168,12 @@ impl MongoForm {
         insecure_warning.set_xalign(0.0);
         insecure_warning.set_wrap(true);
 
+        let user_touched_ssl =
+            Rc::new(Cell::new(initial.is_some_and(|c| {
+                c.param("sslmode").is_some_and(|s| !s.trim().is_empty())
+            })));
+        let programmatic_ssl = Rc::new(Cell::new(false));
+
         let sync_tls = Rc::new({
             let ssl_dropdown = ssl_dropdown.clone();
             let ca_entry = ca_entry.clone();
@@ -183,7 +190,44 @@ impl MongoForm {
         sync_tls();
         {
             let sync = sync_tls.clone();
-            ssl_dropdown.connect_selected_notify(move |_| sync());
+            let touched = user_touched_ssl.clone();
+            let prog = programmatic_ssl.clone();
+            ssl_dropdown.connect_selected_notify(move |_| {
+                if !prog.get() {
+                    touched.set(true);
+                }
+                sync();
+            });
+        }
+        {
+            let auto_select_tls = {
+                let host_e = host_entry.clone();
+                let uri_e = uri_entry.clone();
+                let ssl_dd = ssl_dropdown.clone();
+                let touched = user_touched_ssl.clone();
+                let prog = programmatic_ssl.clone();
+                Rc::new(move || {
+                    if touched.get() {
+                        return;
+                    }
+                    let mut tmp = ConnectionConfig::new("mongodb");
+                    let h = host_e.text().trim().to_string();
+                    let u = uri_e.text().trim().to_string();
+                    if !h.is_empty() {
+                        tmp = tmp.with_param("host", h);
+                    }
+                    if !u.is_empty() {
+                        tmp = tmp.with_param("uri", u);
+                    }
+                    let mode = MongoTlsMode::default_for_config(&tmp);
+                    prog.set(true);
+                    ssl_dd.set_selected(mode.to_index());
+                    prog.set(false);
+                })
+            };
+            let cb1 = auto_select_tls.clone();
+            host_entry.connect_changed(move |_| cb1());
+            uri_entry.connect_changed(move |_| auto_select_tls());
         }
 
         attach_ca_picker(parent, &ca_browse_btn, &ca_entry, on_feedback.clone());
@@ -219,6 +263,7 @@ impl MongoForm {
             uri_entry,
             sync_tls,
             has_stored_secret,
+            user_touched_ssl,
             keyring_available,
             original_key,
             original_user,
@@ -254,8 +299,10 @@ impl MongoForm {
 
         let mut cfg = ConnectionConfig::new("mongodb")
             .with_param("host", if host.is_empty() { "localhost" } else { &host })
-            .with_param("port", port_num.to_string())
-            .with_param("sslmode", ssl_mode.as_str());
+            .with_param("port", port_num.to_string());
+        if self.user_touched_ssl.get() || uri.is_empty() || !uri_specifies_tls(&uri) {
+            cfg = cfg.with_param("sslmode", ssl_mode.as_str());
+        }
         if !uri.is_empty() {
             cfg = cfg.with_param("uri", uri);
         }

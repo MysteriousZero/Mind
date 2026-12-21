@@ -10,7 +10,10 @@ pub(super) const MAX_FIND_LIMIT: i64 = 5000;
 pub(super) enum MongoCommand {
     ShowDatabases,
     ShowCollections,
-    RunCommand(Document),
+    RunCommand {
+        command: Document,
+        admin: bool,
+    },
     Find {
         collection: String,
         filter: Document,
@@ -101,7 +104,10 @@ pub(super) fn parse_mongo_command(raw: &str) -> DbResult<MongoCommand> {
     let cmd = match &first.kind {
         MqlTokenKind::LBrace => {
             let doc = p.parse_document()?;
-            MongoCommand::RunCommand(doc)
+            MongoCommand::RunCommand {
+                command: doc,
+                admin: false,
+            }
         }
         MqlTokenKind::Ident(word) if word.eq_ignore_ascii_case("show") => {
             p.advance();
@@ -135,7 +141,10 @@ pub(super) fn parse_mongo_command(raw: &str) -> DbResult<MongoCommand> {
                                 offset: p.last_offset(),
                             });
                         }
-                        MongoCommand::RunCommand(expect_doc(&args[0], first_member.as_str())?)
+                        MongoCommand::RunCommand {
+                            command: expect_doc(&args[0], first_member.as_str())?,
+                            admin: first_member == "adminCommand",
+                        }
                     }
                     "createCollection" => {
                         let args = p.parse_call_args()?;

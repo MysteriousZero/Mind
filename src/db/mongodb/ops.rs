@@ -79,13 +79,14 @@ impl MongoDatabase {
             let imported = if docs.is_empty() {
                 0
             } else {
+                let total = docs.len();
                 let coll = db.collection::<Document>(coll_name);
                 let res = if let Some(s) = checkout.session.as_mut() {
                     coll.insert_many(docs).session(&mut *s).await
                 } else {
                     coll.insert_many(docs).await
                 }
-                .map_err(|e| map_mongo_err("insertMany", e))?;
+                .map_err(|e| format_insert_many_error(total, e))?;
                 res.inserted_ids.len()
             };
             Ok::<(usize, bool), DbError>((imported, created))
@@ -255,6 +256,17 @@ impl MongoDatabase {
             duration_ms: started.elapsed().as_millis() as u64,
         })
     }
+}
+
+fn format_insert_many_error(total: usize, err: mongodb::error::Error) -> DbError {
+    if let mongodb::error::ErrorKind::BulkWrite(ref bw) = *err.kind
+        && let Some(&first_failed_idx) = bw.write_errors.keys().min()
+    {
+        return DbError::InvalidOperation(format!(
+            "MongoDB CSV import partially failed after inserting {first_failed_idx} of {total} document(s): {err}"
+        ));
+    }
+    map_mongo_err("insertMany", err)
 }
 
 async fn list_non_view_collections(db: &mongodb::Database) -> DbResult<Vec<String>> {

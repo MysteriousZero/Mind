@@ -113,6 +113,7 @@ pub(super) fn attach_forget_handler(
                 .with_param("host", host_f.text().trim())
                 .with_param("port", port_f.text().trim())
                 .with_param("database", db_f.text().trim())
+                .with_param("user", user_f.text().trim())
                 .connection_key()
         });
         let user = original_user

@@ -218,19 +218,65 @@ impl MongoDatabase {
                         affected_rows: None,
                     })
                 }
-                MongoCommand::RunCommand(doc_cmd) => {
-                    require_no_tx("runCommand", sess.is_some())?;
-                    let resp = db
-                        .run_command(doc_cmd)
+                MongoCommand::RunCommand { command, admin } => {
+                    let op_name = if admin { "adminCommand" } else { "runCommand" };
+                    require_no_tx(op_name, sess.is_some())?;
+                    let target_db = if admin {
+                        self.client.database("admin")
+                    } else {
+                        db.clone()
+                    };
+                    let resp = target_db
+                        .run_command(command)
                         .await
-                        .map_err(|e| map_mongo_err("runCommand", e))?;
+                        .map_err(|e| map_mongo_err(op_name, e))?;
                     if let Ok(cursor_doc) = resp.get_document("cursor")
                         && let Ok(batch) = cursor_doc.get_array("firstBatch")
                     {
-                        let docs: Vec<Document> = batch
+                        let mut docs: Vec<Document> = batch
                             .iter()
                             .filter_map(|b| b.as_document().cloned())
                             .collect();
+                        let mut cursor_id = cursor_doc
+                            .get_i64("id")
+                            .or_else(|_| cursor_doc.get_i32("id").map(i64::from))
+                            .unwrap_or(0);
+                        let ns = cursor_doc.get_str("ns").unwrap_or("");
+                        let coll_name = ns.split_once('.').map_or(ns, |(_, c)| c).to_string();
+
+                        while cursor_id != 0
+                            && !coll_name.is_empty()
+                            && docs.len() < super::parser::MAX_FIND_LIMIT as usize
+                        {
+                            let more = target_db
+                                .run_command(doc! {
+                                    "getMore": cursor_id,
+                                    "collection": &coll_name
+                                })
+                                .await
+                                .map_err(|e| map_mongo_err("getMore", e))?;
+                            let Ok(next_cursor) = more.get_document("cursor") else {
+                                break;
+                            };
+                            if let Ok(next_batch) = next_cursor.get_array("nextBatch") {
+                                docs.extend(
+                                    next_batch.iter().filter_map(|b| b.as_document().cloned()),
+                                );
+                            }
+                            cursor_id = next_cursor
+                                .get_i64("id")
+                                .or_else(|_| next_cursor.get_i32("id").map(i64::from))
+                                .unwrap_or(0);
+                        }
+                        if cursor_id != 0 && !coll_name.is_empty() {
+                            let _ = target_db
+                                .run_command(doc! {
+                                    "killCursors": coll_name,
+                                    "cursors": [cursor_id]
+                                })
+                                .await;
+                        }
+                        docs.truncate(super::parser::MAX_FIND_LIMIT as usize);
                         return Ok(docs_to_query_result(&docs, None));
                     }
                     Ok(docs_to_query_result(&[resp], None))
@@ -561,7 +607,7 @@ fn build_explain_command(cmd: &MongoCommand, verbosity: &str) -> DbResult<Docume
         } => {
             doc! { "aggregate": collection, "pipeline": pipeline.clone(), "cursor": {} }
         }
-        MongoCommand::RunCommand(d) => d.clone(),
+        MongoCommand::RunCommand { command, .. } => command.clone(),
         _ => {
             return Err(DbError::InvalidOperation(
                 "EXPLAIN supports find, countDocuments, distinct, aggregate, or JSON commands."

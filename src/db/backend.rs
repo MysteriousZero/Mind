@@ -175,10 +175,16 @@ impl ConnectionConfig {
         let host = self.param("host").unwrap_or("localhost");
         let port = self.param("port").unwrap_or("");
         let database = self.param("database").unwrap_or("");
-        if port.is_empty() {
-            format!("{}://{host}/{database}", self.driver)
+        let user = self.param("user").map(str::trim).unwrap_or("");
+        let authority = if port.is_empty() {
+            host.to_string()
         } else {
-            format!("{}://{host}:{port}/{database}", self.driver)
+            format!("{host}:{port}")
+        };
+        if self.driver == "mongodb" && !user.is_empty() {
+            format!("{}://{user}@{authority}/{database}", self.driver)
+        } else {
+            format!("{}://{authority}/{database}", self.driver)
         }
     }
 

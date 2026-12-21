@@ -1,8 +1,9 @@
 use super::bson_conv::{cell_to_typed_bson, docs_to_query_result};
 use super::parser::{DEFAULT_FIND_LIMIT, MAX_FIND_LIMIT, MongoCommand, parse_mongo_command};
+use super::table_ops::{build_id_locator, extract_id_bson, validate_inline_field_name};
 use super::uri::{apply_driver_options, build_mongo_uri};
 use crate::db::backend::ConnectionConfig;
-use crate::db::query::CellValue;
+use crate::db::query::{CellValue, RowLocator};
 use mongodb::bson::{Bson, Decimal128, doc, oid::ObjectId};
 use mongodb::options::ClientOptions;
 use std::str::FromStr;
@@ -151,4 +152,52 @@ fn preserves_decimal128_and_nested_bson_on_edit() {
         roundtrip_doc,
         Bson::Document(doc! { "i32": 1_i32, "i64": 1_i64 })
     );
+}
+
+#[test]
+fn preserves_string_vs_objectid_locators_and_rejects_dotted_fields() {
+    let hex = "507f1f77bcf86cd799439011";
+    let oid = ObjectId::parse_str(hex).unwrap();
+
+    let str_loc = build_id_locator(&Bson::String(hex.into()));
+    let oid_loc = build_id_locator(&Bson::ObjectId(oid));
+    assert_eq!(extract_id_bson(&str_loc).unwrap(), Bson::String(hex.into()));
+    assert_eq!(extract_id_bson(&oid_loc).unwrap(), Bson::ObjectId(oid));
+
+    let fallback_hex = RowLocator::PrimaryKey(vec![("_id".into(), CellValue::Text(hex.into()))]);
+    assert_eq!(
+        extract_id_bson(&fallback_hex).unwrap(),
+        Bson::String(hex.into())
+    );
+
+    assert!(validate_inline_field_name("profile.email").is_err());
+    assert!(validate_inline_field_name("$set").is_err());
+    assert!(validate_inline_field_name("email").is_ok());
+}
+
+#[test]
+fn parses_admin_command_separately_and_distinguishes_connection_keys_by_user() {
+    let admin = parse_mongo_command(r#"db.adminCommand({"serverStatus": 1})"#).unwrap();
+    assert!(matches!(
+        admin,
+        MongoCommand::RunCommand { admin: true, .. }
+    ));
+
+    let local = parse_mongo_command(r#"db.runCommand({"ping": 1})"#).unwrap();
+    assert!(matches!(
+        local,
+        MongoCommand::RunCommand { admin: false, .. }
+    ));
+
+    let c1 = ConnectionConfig::new("mongodb")
+        .with_param("host", "db.local")
+        .with_param("port", "27017")
+        .with_param("database", "app")
+        .with_param("user", "alice");
+    let c2 = ConnectionConfig::new("mongodb")
+        .with_param("host", "db.local")
+        .with_param("port", "27017")
+        .with_param("database", "app")
+        .with_param("user", "bob");
+    assert_ne!(c1.connection_key(), c2.connection_key());
 }
