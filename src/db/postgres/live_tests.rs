@@ -1,5 +1,5 @@
 use crate::db::backend::{
-    ConnectionConfig, CsvImportRequest, DatabaseBackend, InspectionReportKind, MaintenanceOperation,
+    ConnectionConfig, CsvImportRequest, InspectionReportKind, MaintenanceOperation,
 };
 use crate::db::query::{CellValue, RowLocator, SortDirection, TableQuery};
 use crate::db::registry::DriverRegistry;
@@ -16,21 +16,23 @@ static UNIQUE_SEQ: AtomicU64 = AtomicU64::new(1);
 fn unique_test_suffix() -> String {
     let ts = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
+        .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
     let seq = UNIQUE_SEQ.fetch_add(1, Ordering::Relaxed);
-    format!("{}_{}_{}", std::process::id(), ts, seq)
+    format!("{:x}_{:x}_{:x}", std::process::id(), ts & 0xffff_ffff, seq)
 }
 
-struct SqlCleanupGuard<'a> {
-    backend: &'a dyn DatabaseBackend,
+struct SqlCleanupGuard {
+    config: ConnectionConfig,
     stmts: Vec<String>,
 }
 
-impl Drop for SqlCleanupGuard<'_> {
+impl Drop for SqlCleanupGuard {
     fn drop(&mut self) {
-        for stmt in &self.stmts {
-            let _ = self.backend.execute_with_params(stmt, &[]);
+        if let Ok(backend) = DriverRegistry::with_builtin_drivers().connect(&self.config) {
+            for stmt in &self.stmts {
+                let _ = backend.execute_with_params(stmt, &[]);
+            }
         }
     }
 }
@@ -85,6 +87,29 @@ fn validate_external_pg_database(db: &str, allow_external: bool) -> Result<(), S
     Ok(())
 }
 
+fn pct_decode(input: &str) -> Result<String, String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return Err("incomplete percent-encoding in URL".into());
+            }
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
+                .map_err(|_| "invalid percent-encoding in URL".to_string())?;
+            let val = u8::from_str_radix(hex, 16)
+                .map_err(|_| format!("invalid percent-encoding '%{hex}' in URL"))?;
+            out.push(val);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "URL component is not valid UTF-8".into())
+}
+
 fn parse_postgres_url(raw: &str, allow_external: bool) -> Result<ConnectionConfig, String> {
     let stripped = raw
         .strip_prefix("postgres://")
@@ -95,22 +120,47 @@ fn parse_postgres_url(raw: &str, allow_external: bool) -> Result<ConnectionConfi
     let (auth, rest) = stripped
         .split_once('@')
         .ok_or_else(|| "MIND_TEST_POSTGRES_URL must include credentials".to_string())?;
-    let (user, password) = auth.split_once(':').unwrap_or((auth, ""));
+    let (raw_user, raw_password) = auth.split_once(':').unwrap_or((auth, ""));
+    let user = pct_decode(raw_user)?;
+    let password = pct_decode(raw_password)?;
     let (host_port, db_and_query) = rest.split_once('/').ok_or_else(|| {
         "MIND_TEST_POSTGRES_URL must specify a disposable database name".to_string()
     })?;
-    let (database, _query) = db_and_query.split_once('?').unwrap_or((db_and_query, ""));
-    validate_external_pg_database(database, allow_external)?;
+    let (raw_database, query) = db_and_query.split_once('?').unwrap_or((db_and_query, ""));
+    let database = pct_decode(raw_database)?;
+    validate_external_pg_database(&database, allow_external)?;
     let (host, port) = host_port.split_once(':').unwrap_or((host_port, "5432"));
+    if host.trim().is_empty() {
+        return Err("MIND_TEST_POSTGRES_URL must include a host".to_string());
+    }
+    if port.parse::<u16>().is_err() {
+        return Err(format!("MIND_TEST_POSTGRES_URL has invalid port '{port}'"));
+    }
+
+    let mut sslmode = "disable".to_string();
+    let mut sslrootcert: Option<String> = None;
+    for pair in query.split('&').filter(|p| !p.is_empty()) {
+        let (raw_k, raw_v) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = pct_decode(raw_k)?;
+        let val = pct_decode(raw_v)?;
+        match key.as_str() {
+            "sslmode" if !val.is_empty() => sslmode = val,
+            "sslrootcert" if !val.is_empty() => sslrootcert = Some(val),
+            _ => {}
+        }
+    }
 
     let mut cfg = ConnectionConfig::new("postgres")
         .with_param("host", host)
         .with_param("port", port)
-        .with_param("database", database)
-        .with_param("user", user)
-        .with_param("sslmode", "disable");
+        .with_param("database", &database)
+        .with_param("user", &user)
+        .with_param("sslmode", &sslmode);
+    if let Some(ca) = sslrootcert {
+        cfg = cfg.with_param("sslrootcert", &ca);
+    }
     if !password.is_empty() {
-        cfg = cfg.with_param("password", password);
+        cfg = cfg.with_param("password", &password);
     }
     Ok(cfg)
 }
@@ -195,7 +245,7 @@ fn live_postgres_end_to_end_suite() {
     let csv_tbl = format!("mind_it_{suffix}_csv");
 
     let _cleanup_guard = SqlCleanupGuard {
-        backend: backend.as_ref(),
+        config: cfg.clone(),
         stmts: vec![
             format!("DROP MATERIALIZED VIEW IF EXISTS {mv_orders}"),
             format!("DROP VIEW IF EXISTS {v_orders}"),
@@ -416,6 +466,10 @@ fn live_postgres_backup_restore_suite() {
     let registry = DriverRegistry::with_builtin_drivers();
     let mut backend = registry.connect(cfg).expect("connect live postgres");
     let tbl = format!("mind_it_bk_{}", unique_test_suffix());
+    let _table_guard = SqlCleanupGuard {
+        config: cfg.clone(),
+        stmts: vec![format!("DROP TABLE IF EXISTS {tbl}")],
+    };
     backend
         .execute_with_params(
             &format!("CREATE TABLE {tbl} (id INTEGER PRIMARY KEY, note TEXT NOT NULL)"),
@@ -451,13 +505,14 @@ fn live_postgres_backup_restore_suite() {
     assert_eq!(rows.rows.len(), 2);
     assert_eq!(rows.rows[0][1].display_text(), "alpha");
     assert_eq!(rows.rows[1][1].display_text(), "beta");
-
-    let _ = backend.execute_with_params(&format!("DROP TABLE IF EXISTS {tbl}"), &[]);
 }
 
 #[cfg(test)]
 mod unit_tests {
-    use super::{parse_postgres_url, validate_external_pg_database};
+    use super::{
+        TempArtifactGuard, parse_postgres_url, unique_test_suffix, validate_external_pg_database,
+    };
+    use std::collections::HashSet;
 
     #[test]
     fn rejects_dangerous_external_postgres_databases() {
@@ -478,5 +533,63 @@ mod unit_tests {
         assert!(parse_postgres_url("postgres://u:p@localhost:5432/postgres", true).is_err());
         assert!(parse_postgres_url("postgres://u:p@localhost:5432/production", true).is_err());
         assert!(parse_postgres_url("postgres://u:p@localhost:5432/mind_test_db", true).is_ok());
+    }
+
+    #[test]
+    fn parses_percent_encoded_credentials_and_query_params() {
+        let cfg = parse_postgres_url(
+            "postgresql://user%40org:p%40ss%3A1%2F2@db.example.com:5433/mind_test_db?sslmode=require&sslrootcert=%2Ftmp%2Fca.pem",
+            true,
+        )
+        .expect("valid postgres url");
+        assert_eq!(cfg.params.get("user").map(String::as_str), Some("user@org"));
+        assert_eq!(
+            cfg.params.get("password").map(String::as_str),
+            Some("p@ss:1/2")
+        );
+        assert_eq!(
+            cfg.params.get("host").map(String::as_str),
+            Some("db.example.com")
+        );
+        assert_eq!(cfg.params.get("port").map(String::as_str), Some("5433"));
+        assert_eq!(
+            cfg.params.get("database").map(String::as_str),
+            Some("mind_test_db")
+        );
+        assert_eq!(
+            cfg.params.get("sslmode").map(String::as_str),
+            Some("require")
+        );
+        assert_eq!(
+            cfg.params.get("sslrootcert").map(String::as_str),
+            Some("/tmp/ca.pem")
+        );
+
+        assert!(parse_postgres_url("postgres://u:p%ZZ@localhost:5432/mind_test_db", true).is_err());
+    }
+
+    #[test]
+    fn unique_suffixes_are_distinct_and_within_identifier_limits() {
+        let mut seen = HashSet::new();
+        for _ in 0..16 {
+            let sfx = unique_test_suffix();
+            assert!(seen.insert(sfx.clone()), "duplicate suffix {sfx}");
+            assert!(format!("idx_mind_it_{sfx}_orders_cust").len() <= 63);
+        }
+    }
+
+    #[test]
+    fn temp_artifact_guard_cleans_up_on_panic() {
+        let path = std::env::temp_dir().join(format!("mind_pg_guard_{}.tmp", unique_test_suffix()));
+        std::fs::write(&path, b"temp").expect("write temp file");
+        let res = std::panic::catch_unwind(|| {
+            let _guard = TempArtifactGuard(path.clone());
+            panic!("simulated test failure");
+        });
+        assert!(res.is_err());
+        assert!(
+            !path.exists(),
+            "TempArtifactGuard must remove file on panic"
+        );
     }
 }
