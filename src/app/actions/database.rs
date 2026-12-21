@@ -8,6 +8,7 @@ use crate::db::backend::BackendCapabilities;
 use crate::db::connections::ConnectionProfile;
 use crate::ui::components::connection_switcher::ConnectionSwitcher;
 use crate::ui::dialogs::connect_dialog::show_connect_dialog;
+use crate::ui::dialogs::mongo_dialog::show_mongo_connection_dialog;
 use crate::ui::dialogs::mysql_dialog::show_mysql_connection_dialog;
 use crate::ui::dialogs::open_dialog::show_open_connection_dialog;
 use crate::ui::dialogs::postgres_dialog::show_postgres_connection_dialog;
@@ -202,22 +203,86 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
         }
     };
 
+    let open_mongo_dialog = {
+        move |ctx: &ConnectionUiContext,
+              original_key: Option<String>,
+              initial_name: Option<String>,
+              initial_cfg,
+              initial_error: Option<String>| {
+            let ctx_save = ctx.clone();
+            let ctx_conn = ctx.clone();
+            let orig_for_save = original_key.clone();
+            let registry = ctx.state.driver_registry.clone();
+
+            show_mongo_connection_dialog(
+                &ctx.window,
+                initial_name.as_deref(),
+                initial_cfg,
+                initial_error.as_deref(),
+                registry,
+                move |custom_name, cfg| {
+                    ctx_save.save_profile(orig_for_save.as_deref(), custom_name, &cfg);
+                },
+                move |res| {
+                    let ctx_switch = ctx_conn.clone();
+                    confirm_if_in_transaction(
+                        &ctx_conn.window,
+                        &ctx_conn.state,
+                        &ctx_conn.status,
+                        move || {
+                            ctx_switch.activate_backend(
+                                res.custom_name.as_deref(),
+                                &res.config,
+                                res.backend,
+                            );
+                        },
+                    );
+                },
+            );
+        }
+    };
+
     let open_profile = {
         let open_pg = open_pg_dialog;
         let open_mysql = open_mysql_dialog;
+        let open_mongo = open_mongo_dialog;
         move |ctx: &ConnectionUiContext, profile: &ConnectionProfile| {
-            if profile.driver == "postgres" || profile.driver == "mysql" {
-                let is_mysql = profile.driver == "mysql";
-                let driver_label = if is_mysql { "MySQL" } else { "PostgreSQL" };
+            if profile.driver == "postgres"
+                || profile.driver == "mysql"
+                || profile.driver == "mongodb"
+            {
+                let driver = profile.driver.as_str();
+                let driver_label = match driver {
+                    "mysql" => "MySQL",
+                    "mongodb" => "MongoDB",
+                    _ => "PostgreSQL",
+                };
                 let mut cfg = profile.to_connection_config();
                 let user = cfg.param("user").map(str::trim).unwrap_or("").to_string();
-                if !user.is_empty()
+                let can_auto_connect = if driver == "mongodb" {
+                    if !user.is_empty()
+                        && let Ok(Some(password)) =
+                            crate::db::keyring::lookup_password(&profile.key, &user)
+                    {
+                        cfg = cfg.with_param("password", password);
+                        true
+                    } else {
+                        user.is_empty()
+                    }
+                } else if !user.is_empty()
                     && let Ok(Some(password)) =
                         crate::db::keyring::lookup_password(&profile.key, &user)
                 {
                     cfg = cfg.with_param("password", password);
+                    true
+                } else {
+                    false
+                };
+
+                if can_auto_connect {
                     let ctx_switch = ctx.clone();
                     let profile_clone = profile.clone();
+                    let driver_owned = driver.to_string();
                     confirm_if_in_transaction(&ctx.window, &ctx.state, &ctx.status, move || {
                         ctx_switch
                             .status
@@ -243,22 +308,28 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                                 }
                                 Ok(Err(error)) => {
                                     ctx_done.status.set_text("Connection failed");
-                                    if is_mysql {
-                                        open_mysql(
+                                    match driver_owned.as_str() {
+                                        "mysql" => open_mysql(
                                             &ctx_done,
                                             Some(profile_clone.key.clone()),
                                             Some(profile_clone.name.clone()),
                                             Some(profile_clone.to_connection_config()),
                                             Some(error.to_string()),
-                                        );
-                                    } else {
-                                        open_pg(
+                                        ),
+                                        "mongodb" => open_mongo(
                                             &ctx_done,
                                             Some(profile_clone.key.clone()),
                                             Some(profile_clone.name.clone()),
                                             Some(profile_clone.to_connection_config()),
                                             Some(error.to_string()),
-                                        );
+                                        ),
+                                        _ => open_pg(
+                                            &ctx_done,
+                                            Some(profile_clone.key.clone()),
+                                            Some(profile_clone.name.clone()),
+                                            Some(profile_clone.to_connection_config()),
+                                            Some(error.to_string()),
+                                        ),
                                     }
                                     gtk::glib::ControlFlow::Break
                                 }
@@ -275,22 +346,28 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                     return;
                 }
 
-                if is_mysql {
-                    open_mysql(
+                match driver {
+                    "mysql" => open_mysql(
                         ctx,
                         Some(profile.key.clone()),
                         Some(profile.name.clone()),
                         Some(cfg),
                         None,
-                    );
-                } else {
-                    open_pg(
+                    ),
+                    "mongodb" => open_mongo(
                         ctx,
                         Some(profile.key.clone()),
                         Some(profile.name.clone()),
                         Some(cfg),
                         None,
-                    );
+                    ),
+                    _ => open_pg(
+                        ctx,
+                        Some(profile.key.clone()),
+                        Some(profile.name.clone()),
+                        Some(cfg),
+                        None,
+                    ),
                 }
             } else {
                 ctx.open_sqlite_path(std::path::Path::new(&profile.path), false);
@@ -308,6 +385,7 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
         let ctx_for_edit = ctx.clone();
         let open_pg = open_pg_dialog;
         let open_mysql = open_mysql_dialog;
+        let open_mongo = open_mongo_dialog;
         switcher.set_on_edit(move |profile| {
             if profile.driver == "postgres" {
                 open_pg(
@@ -319,6 +397,14 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 );
             } else if profile.driver == "mysql" {
                 open_mysql(
+                    &ctx_for_edit,
+                    Some(profile.key.clone()),
+                    Some(profile.name.clone()),
+                    Some(profile.to_connection_config()),
+                    None,
+                );
+            } else if profile.driver == "mongodb" {
+                open_mongo(
                     &ctx_for_edit,
                     Some(profile.key.clone()),
                     Some(profile.name.clone()),
@@ -425,6 +511,25 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                         );
                     }
                 },
+                {
+                    let ctx_mongo = ctx_for_connect.clone();
+                    move |res, save_conn| {
+                        let ctx_switch = ctx_mongo.clone();
+                        confirm_if_in_transaction(
+                            &ctx_mongo.window,
+                            &ctx_mongo.state,
+                            &ctx_mongo.status,
+                            move || {
+                                ctx_switch.activate_backend_with_save(
+                                    res.custom_name.as_deref(),
+                                    &res.config,
+                                    res.backend,
+                                    save_conn,
+                                );
+                            },
+                        );
+                    }
+                },
             );
         });
         window.add_action(&connect_action);
@@ -465,7 +570,9 @@ pub fn install(actions_ctx: &super::InstallActionsContext<'_>) {
                 .as_ref()
                 .and_then(|store| store.get_connection(&key_str).ok().flatten());
             if let Some(profile) = saved_profile
-                && (profile.driver == "postgres" || profile.driver == "mysql")
+                && (profile.driver == "postgres"
+                    || profile.driver == "mysql"
+                    || profile.driver == "mongodb")
             {
                 open_profile(&ctx, &profile);
             } else {

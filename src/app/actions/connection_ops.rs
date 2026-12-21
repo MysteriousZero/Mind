@@ -214,6 +214,7 @@ impl ConnectionUiContext {
         let driver_label = match backend.driver_id() {
             "postgres" => "PostgreSQL database connected",
             "mysql" => "MySQL database connected",
+            "mongodb" => "MongoDB database connected",
             _ => "SQLite database connected",
         };
         let new_session = DbSession::start(backend);
