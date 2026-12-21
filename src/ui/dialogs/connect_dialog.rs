@@ -47,7 +47,6 @@ pub fn show_connect_dialog(
         .row_spacing(4)
         .column_spacing(4)
         .build();
-    tab_bar.add_css_class("dbms-tab-bar");
 
     let sqlite_tab = build_active_tab("sqlite", "SQLite");
     let pg_tab = build_active_tab("postgresql", "PostgreSQL");
