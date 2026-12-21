@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability (Private)
-    url: https://github.com/SamsterZero/Mind/security/advisories/new
+    url: https://github.com/MysteriousZero/Mind/security/advisories/new
     about: Report credential exposure, TLS bypasses, or internal SQL vulnerabilities privately.
   - name: User Documentation (Wiki)
-    url: https://github.com/SamsterZero/Mind/wiki
+    url: https://github.com/MysteriousZero/Mind/wiki
     about: Guides for connections, keyboard shortcuts, ERD navigation, and maintenance.
