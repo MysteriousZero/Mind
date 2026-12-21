@@ -3,11 +3,11 @@
 name = "mind"
 version = "0.1.0"
 edition = "2024"
-description = "A lean, local-first desktop database client for SQLite and PostgreSQL built with Rust and GTK4."
+description = "A lean, local-first desktop database client for SQLite, PostgreSQL, and MySQL built with Rust and GTK4."
 license = "MIT"
 repository = "https://github.com/SamsterZero/Mind"
 readme = "README.md"
-keywords = ["database", "sql", "sqlite", "postgresql", "gtk4"]
+keywords = ["database", "sql", "sqlite", "postgresql", "mysql", "gtk4"]
 categories = ["database", "development-tools", "gui"]
 authors = ["SamsterZero"]
 

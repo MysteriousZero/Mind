@@ -13,10 +13,13 @@ workspace.
   - **PostgreSQL:** Connect with Host, Port (`5432`), Database, User, Password, `Save this connection`,
     plus collapsible alias and TLS/SSL (`disable`, `prefer`, `require`, `verify-ca`, `verify-full`,
     optional PEM Root CA) options and `Test Connection`.
-  - **Upcoming DBMS Tabs:** Muted tabs for **MySQL**, **MongoDB**, **Redis**, **MariaDB**, and
+  - **MySQL:** Connect with Host, Port (`3306`), optional Database, User, Password, `Save this connection`,
+    TLS/SSL (`disable`, `prefer`, `require`, `verify-ca`, `verify-full`, optional PEM Root CA),
+    keyring storage, and `Test Connection`.
+  - **Upcoming DBMS Tabs:** Muted tabs for **MongoDB**, **Redis**, **MariaDB**, and
     **SQL Server** displaying `<DBMS> coming soon` tooltips.
 - **Open (`Ctrl+O`):** Opens [`show_open_connection_dialog`](../src/ui/dialogs/open_dialog.rs)
-  with live search across saved SQLite files and PostgreSQL profiles, showing icon, profile name,
+  with live search across saved SQLite files, PostgreSQL, and MySQL profiles, showing icon, profile name,
   and directory path or host.
 - **Status Bar Connection Switcher:** Displays recent/pinned connections with quick connect,
   profile edit, pin/unpin, remove, and **Disconnect** (`Ctrl+W`).
