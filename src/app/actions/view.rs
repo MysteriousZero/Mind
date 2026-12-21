@@ -12,10 +12,16 @@ use crate::ui::theme::ThemeMode;
 fn sync_theme_button(theme_button: &Button, is_dark: bool) {
     if is_dark {
         theme_button.set_child(Some(&icon::image("moon")));
-        theme_button.set_tooltip_text(Some("Switch to light mode"));
+        crate::ui::components::header_bar::set_button_tooltip_and_label(
+            theme_button,
+            "Switch to light mode",
+        );
     } else {
         theme_button.set_child(Some(&icon::image("sun")));
-        theme_button.set_tooltip_text(Some("Switch to dark mode"));
+        crate::ui::components::header_bar::set_button_tooltip_and_label(
+            theme_button,
+            "Switch to dark mode",
+        );
     }
 }
 
@@ -61,10 +67,16 @@ fn install_panel_toggle(
         move |visible: bool| {
             if visible {
                 button.add_css_class("panel-toggle-active");
-                button.set_tooltip_text(Some(hide_tooltip));
+                crate::ui::components::header_bar::set_button_tooltip_and_label(
+                    &button,
+                    hide_tooltip,
+                );
             } else {
                 button.remove_css_class("panel-toggle-active");
-                button.set_tooltip_text(Some(show_tooltip));
+                crate::ui::components::header_bar::set_button_tooltip_and_label(
+                    &button,
+                    show_tooltip,
+                );
             }
             if let Some(sw) = &switch
                 && sw.is_active() != visible
