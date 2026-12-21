@@ -6,6 +6,8 @@ pub mod browse_mutations;
 pub mod connection_ops;
 pub mod csv_import;
 pub mod database;
+mod database_actions;
+mod database_dialogs;
 pub mod diagnostics;
 pub mod help;
 pub mod maintenance;
