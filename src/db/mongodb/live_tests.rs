@@ -133,6 +133,69 @@ impl MongoTestTarget {
     }
 }
 
+fn parse_require_backup_tools_value(val: Option<&str>) -> bool {
+    val.map(str::trim)
+        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+}
+
+fn require_backup_tools_from_env() -> bool {
+    parse_require_backup_tools_value(
+        std::env::var("MIND_TEST_REQUIRE_BACKUP_TOOLS")
+            .ok()
+            .as_deref(),
+    )
+}
+
+fn has_tool(tool: &str) -> bool {
+    std::process::Command::new(tool)
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn check_mongo_backup_tools_with(
+    require_tools: bool,
+    has_mongodump: bool,
+    has_mongorestore: bool,
+) -> Result<bool, String> {
+    let mut missing = Vec::new();
+    if !has_mongodump {
+        missing.push("mongodump");
+    }
+    if !has_mongorestore {
+        missing.push("mongorestore");
+    }
+    if missing.is_empty() {
+        return Ok(true);
+    }
+    let joined = missing.join(" and ");
+    if require_tools {
+        Err(format!(
+            "Missing required MongoDB Database Tools ({joined}) when MIND_TEST_REQUIRE_BACKUP_TOOLS=1"
+        ))
+    } else {
+        Ok(false)
+    }
+}
+
+fn should_run_mongo_backup_restore() -> bool {
+    let require_tools = require_backup_tools_from_env();
+    match check_mongo_backup_tools_with(
+        require_tools,
+        has_tool("mongodump"),
+        has_tool("mongorestore"),
+    ) {
+        Ok(true) => true,
+        Ok(false) => {
+            eprintln!(
+                "SKIPPED MongoDB backup/restore round-trip: mongodump/mongorestore not in PATH"
+            );
+            false
+        }
+        Err(err) => panic!("{err}"),
+    }
+}
+
 fn start_mongo_test_target() -> Option<MongoTestTarget> {
     if let Ok(uri) = std::env::var("MIND_TEST_MONGODB_URL") {
         let trimmed = uri.trim();
@@ -422,33 +485,74 @@ fn live_mongodb_end_to_end_suite() {
         backend.delete_table_row(&coll, &loc).expect("delete doc");
     }
 
-    // Backup & restore round-trip when MongoDB Database Tools are installed.
-    if std::process::Command::new("mongodump")
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
-        && std::process::Command::new("mongorestore")
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success())
-    {
+    // Backup & restore round-trip (mandatory when MIND_TEST_REQUIRE_BACKUP_TOOLS=1).
+    if should_run_mongo_backup_restore() {
+        let sentinel_tag = format!("backup_sentinel_{}", unique_test_suffix());
+        backend
+            .insert_table_row(
+                &coll,
+                &[
+                    ("name".into(), CellValue::Text(sentinel_tag.clone())),
+                    ("qty".into(), CellValue::Integer(777)),
+                ],
+            )
+            .expect("insert backup sentinel doc");
+        let before = backend
+            .execute_with_params(&format!("db.{coll}.countDocuments({{}})"), &[])
+            .expect("count before backup");
+        let expected_count = before.rows[0][0].clone();
+
         let backup_path = std::env::temp_dir().join(format!(
             "mind_mongo_live_{}.archive.gz",
             unique_test_suffix()
         ));
         let _backup_guard = TempArtifactGuard(backup_path.clone());
         let report = backend.backup_to(&backup_path).expect("mongodump backup");
-        assert!(report.bytes > 0);
+        assert!(backup_path.is_file(), "backup archive file must exist");
+        assert!(report.bytes > 0, "backup archive must be non-empty");
+
         backend
             .execute_with_params(&format!("db.{coll}.drop()"), &[])
             .expect("drop before restore");
-        backend
+        let restore = backend
             .restore_from(&backup_path)
             .expect("mongorestore restore");
+        let schema = restore.schema.expect("schema snapshot after restore");
+        assert!(
+            schema.tables.iter().any(|t| t.name == coll),
+            "restored schema missing {coll}"
+        );
+
         let restored = backend
             .execute_with_params(&format!("db.{coll}.countDocuments({{}})"), &[])
             .expect("count after restore");
-        assert_ne!(restored.rows[0][0], CellValue::Integer(0));
+        assert_eq!(
+            restored.rows[0][0], expected_count,
+            "restored document count mismatch"
+        );
+
+        let sentinel_page = backend
+            .fetch_table_rows(&TableQuery {
+                table_name: coll.clone(),
+                limit: 5,
+                offset: 0,
+                sort_column: None,
+                sort_direction: None,
+                filter_where: Some(format!(r#"{{"name": "{sentinel_tag}"}}"#)),
+                search_text: None,
+            })
+            .expect("fetch restored sentinel doc");
+        assert_eq!(sentinel_page.result.rows.len(), 1);
+        let qty_idx = sentinel_page
+            .result
+            .columns
+            .iter()
+            .position(|c| c == "qty")
+            .expect("qty column in restored doc");
+        assert_eq!(
+            sentinel_page.result.rows[0][qty_idx],
+            CellValue::Integer(777)
+        );
     }
 
     // On standalone servers, begin_transaction() must fail cleanly without leaving in_transaction() true.
@@ -631,8 +735,8 @@ fn live_mongodb_replica_set_transactions_suite() {
 #[cfg(test)]
 mod unit_tests {
     use super::{
-        TempArtifactGuard, unique_test_suffix, validate_external_mongo_database,
-        validate_external_mongo_uri,
+        TempArtifactGuard, check_mongo_backup_tools_with, parse_require_backup_tools_value,
+        unique_test_suffix, validate_external_mongo_database, validate_external_mongo_uri,
     };
     use std::collections::HashSet;
 
@@ -686,5 +790,42 @@ mod unit_tests {
             !path.exists(),
             "TempArtifactGuard must remove file on panic"
         );
+    }
+
+    #[test]
+    fn backup_tools_requirement_parses_env_values() {
+        assert!(parse_require_backup_tools_value(Some("1")));
+        assert!(parse_require_backup_tools_value(Some("true")));
+        assert!(parse_require_backup_tools_value(Some("TRUE")));
+        assert!(parse_require_backup_tools_value(Some(" True ")));
+        assert!(!parse_require_backup_tools_value(None));
+        assert!(!parse_require_backup_tools_value(Some("")));
+        assert!(!parse_require_backup_tools_value(Some("0")));
+        assert!(!parse_require_backup_tools_value(Some("false")));
+    }
+
+    #[test]
+    fn backup_tools_check_enforces_mandatory_mode_and_reports_missing_tools() {
+        assert_eq!(check_mongo_backup_tools_with(false, true, true), Ok(true));
+        assert_eq!(check_mongo_backup_tools_with(true, true, true), Ok(true));
+
+        assert_eq!(check_mongo_backup_tools_with(false, false, true), Ok(false));
+        assert_eq!(check_mongo_backup_tools_with(false, true, false), Ok(false));
+        assert_eq!(
+            check_mongo_backup_tools_with(false, false, false),
+            Ok(false)
+        );
+
+        let err_dump = check_mongo_backup_tools_with(true, false, true).unwrap_err();
+        assert!(err_dump.contains("mongodump"), "got: {err_dump}");
+        assert!(!err_dump.contains("mongorestore"), "got: {err_dump}");
+
+        let err_restore = check_mongo_backup_tools_with(true, true, false).unwrap_err();
+        assert!(err_restore.contains("mongorestore"), "got: {err_restore}");
+        assert!(!err_restore.contains("mongodump"), "got: {err_restore}");
+
+        let err_both = check_mongo_backup_tools_with(true, false, false).unwrap_err();
+        assert!(err_both.contains("mongodump"), "got: {err_both}");
+        assert!(err_both.contains("mongorestore"), "got: {err_both}");
     }
 }
