@@ -163,17 +163,19 @@ impl PostgresForm {
         note.add_css_class("caption");
 
         if compact {
-            grid.attach(&field_label("Host"), 0, 0, 1, 1);
-            grid.attach(&host_entry, 1, 0, 1, 1);
-            grid.attach(&field_label("Port"), 0, 1, 1, 1);
-            grid.attach(&port_entry, 1, 1, 1, 1);
-            grid.attach(&field_label("Database"), 0, 2, 1, 1);
-            grid.attach(&db_entry, 1, 2, 1, 1);
-            grid.attach(&field_label("User"), 0, 3, 1, 1);
-            grid.attach(&user_entry, 1, 3, 1, 1);
-            grid.attach(&field_label("Password"), 0, 4, 1, 1);
-            grid.attach(&password_entry, 1, 4, 1, 1);
-            grid.attach(&remember_row, 1, 5, 1, 1);
+            grid.attach(&field_label("Profile"), 0, 0, 1, 1);
+            grid.attach(&name_entry, 1, 0, 1, 1);
+            grid.attach(&field_label("Host"), 0, 1, 1, 1);
+            grid.attach(&host_entry, 1, 1, 1, 1);
+            grid.attach(&field_label("Port"), 0, 2, 1, 1);
+            grid.attach(&port_entry, 1, 2, 1, 1);
+            grid.attach(&field_label("Database"), 0, 3, 1, 1);
+            grid.attach(&db_entry, 1, 3, 1, 1);
+            grid.attach(&field_label("User"), 0, 4, 1, 1);
+            grid.attach(&user_entry, 1, 4, 1, 1);
+            grid.attach(&field_label("Password"), 0, 5, 1, 1);
+            grid.attach(&password_entry, 1, 5, 1, 1);
+            grid.attach(&remember_row, 1, 6, 1, 1);
             widget.append(&grid);
 
             let adv_box = GtkBox::new(Orientation::Vertical, 8);
@@ -181,16 +183,14 @@ impl PostgresForm {
             let adv_grid = Grid::new();
             adv_grid.set_row_spacing(8);
             adv_grid.set_column_spacing(12);
-            adv_grid.attach(&field_label("Profile name"), 0, 0, 1, 1);
-            adv_grid.attach(&name_entry, 1, 0, 1, 1);
-            adv_grid.attach(&field_label("SSL mode"), 0, 1, 1, 1);
-            adv_grid.attach(&ssl_dropdown, 1, 1, 1, 1);
-            adv_grid.attach(&field_label("Root CA cert"), 0, 2, 1, 1);
-            adv_grid.attach(&ca_row, 1, 2, 1, 1);
+            adv_grid.attach(&field_label("SSL mode"), 0, 0, 1, 1);
+            adv_grid.attach(&ssl_dropdown, 1, 0, 1, 1);
+            adv_grid.attach(&field_label("Root CA cert"), 0, 1, 1, 1);
+            adv_grid.attach(&ca_row, 1, 1, 1, 1);
             adv_box.append(&adv_grid);
             adv_box.append(&note);
 
-            let expander = Expander::new(Some("Options (alias, TLS/SSL)"));
+            let expander = Expander::new(Some("Options (TLS/SSL)"));
             expander.set_child(Some(&adv_box));
             widget.append(&expander);
         } else {

@@ -7,7 +7,8 @@ use crate::ui::dialogs::mysql_dialog::MysqlForm;
 use crate::ui::dialogs::postgres_dialog::{PostgresDialogResult, PostgresForm};
 use gtk::prelude::*;
 use gtk::{
-    ApplicationWindow, Box as GtkBox, Button, FlowBox, Label, Orientation, SelectionMode, Window,
+    ApplicationWindow, Box as GtkBox, Button, Entry, FlowBox, Label, Orientation, SelectionMode,
+    Window,
 };
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -17,7 +18,7 @@ use std::sync::Arc;
 pub fn show_connect_dialog(
     parent: &ApplicationWindow,
     registry: Arc<DriverRegistry>,
-    on_sqlite: impl FnOnce(PathBuf, bool) + 'static,
+    on_sqlite: impl FnOnce(Option<String>, PathBuf, bool) + 'static,
     on_postgres: impl FnOnce(PostgresDialogResult, bool) + 'static,
     on_mysql: impl FnOnce(PostgresDialogResult, bool) + 'static,
     on_mongo: impl FnOnce(PostgresDialogResult, bool) + 'static,
@@ -89,6 +90,18 @@ pub fn show_connect_dialog(
 
     // SQLite field set.
     let sqlite_panel = GtkBox::new(Orientation::Vertical, 8);
+    let sqlite_profile_row = GtkBox::new(Orientation::Horizontal, 8);
+    let sqlite_profile_label = Label::new(Some("Profile"));
+    sqlite_profile_label.add_css_class("dim-label");
+    sqlite_profile_label.set_width_chars(9);
+    sqlite_profile_label.set_xalign(0.0);
+
+    let sqlite_name_entry = Entry::new();
+    sqlite_name_entry.set_hexpand(true);
+    sqlite_name_entry.set_placeholder_text(Some("Optional alias (e.g. Local SQLite)"));
+    sqlite_profile_row.append(&sqlite_profile_label);
+    sqlite_profile_row.append(&sqlite_name_entry);
+
     let sqlite_file_row = GtkBox::new(Orientation::Horizontal, 8);
     let file_label = Label::new(Some("File"));
     file_label.add_css_class("dim-label");
@@ -109,6 +122,7 @@ pub fn show_connect_dialog(
     sqlite_selection_label.set_xalign(0.0);
     sqlite_selection_label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
 
+    sqlite_panel.append(&sqlite_profile_row);
     sqlite_panel.append(&sqlite_file_row);
     sqlite_panel.append(&sqlite_selection_label);
     outer.append(&sqlite_panel);
@@ -247,6 +261,7 @@ pub fn show_connect_dialog(
         mongo_tab,
         browse_btn: browse_btn.clone(),
         create_btn,
+        sqlite_name_entry,
         pg_form,
         mysql_form,
         mongo_form,

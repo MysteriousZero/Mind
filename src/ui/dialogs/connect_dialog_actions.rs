@@ -3,14 +3,15 @@ use crate::ui::dialogs::mongo_dialog::MongoForm;
 use crate::ui::dialogs::mysql_dialog::MysqlForm;
 use crate::ui::dialogs::postgres_dialog::{PostgresDialogResult, PostgresForm, spawn_connect_task};
 use gtk::prelude::*;
-use gtk::{Button, Label, ToggleButton, Window};
+use gtk::{Button, Entry, Label, ToggleButton, Window};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 pub(super) type FeedbackFn = Rc<dyn Fn(&str, bool)>;
-pub(super) type SqliteCallbackCell = Rc<RefCell<Option<Box<dyn FnOnce(PathBuf, bool)>>>>;
+pub(super) type SqliteCallbackCell =
+    Rc<RefCell<Option<Box<dyn FnOnce(Option<String>, PathBuf, bool)>>>>;
 pub(super) type RemoteCallbackCell =
     Rc<RefCell<Option<Box<dyn FnOnce(PostgresDialogResult, bool)>>>>;
 type BusyFn = Rc<dyn Fn(bool, &str, &str)>;
@@ -23,6 +24,7 @@ pub(super) struct ConnectActionCtx {
     pub mongo_tab: ToggleButton,
     pub browse_btn: Button,
     pub create_btn: Button,
+    pub sqlite_name_entry: Entry,
     pub pg_form: PostgresForm,
     pub mysql_form: MysqlForm,
     pub mongo_form: MongoForm,
@@ -47,6 +49,7 @@ pub(super) fn attach_connect_actions(ctx: ConnectActionCtx) {
     let mongo_tab = ctx.mongo_tab;
     let browse_btn = ctx.browse_btn;
     let create_btn = ctx.create_btn;
+    let sqlite_name_entry = ctx.sqlite_name_entry;
     let pg_form = ctx.pg_form;
     let mysql_form = ctx.mysql_form;
     let mongo_form = ctx.mongo_form;
@@ -69,6 +72,7 @@ pub(super) fn attach_connect_actions(ctx: ConnectActionCtx) {
         let mongo_tab = mongo_tab.clone();
         let browse_btn = browse_btn.clone();
         let create_btn = create_btn.clone();
+        let sqlite_name_entry = sqlite_name_entry.clone();
         let pg_form = pg_form.clone();
         let mysql_form = mysql_form.clone();
         let mongo_form = mongo_form.clone();
@@ -84,6 +88,7 @@ pub(super) fn attach_connect_actions(ctx: ConnectActionCtx) {
             mongo_tab.set_sensitive(sensitive);
             browse_btn.set_sensitive(sensitive);
             create_btn.set_sensitive(sensitive);
+            sqlite_name_entry.set_sensitive(sensitive);
             pg_form.set_sensitive(sensitive);
             mysql_form.set_sensitive(sensitive);
             mongo_form.set_sensitive(sensitive);
@@ -171,9 +176,11 @@ pub(super) fn attach_connect_actions(ctx: ConnectActionCtx) {
                     show_feedback("Database file does not exist on disk.", true);
                     return;
                 }
+                let alias = sqlite_name_entry.text().trim().to_string();
+                let custom_name = (!alias.is_empty()).then_some(alias);
                 dialog.close();
                 if let Some(cb) = on_sqlite_cb.borrow_mut().take() {
-                    cb(path, create_new);
+                    cb(custom_name, path, create_new);
                 }
                 return;
             }
