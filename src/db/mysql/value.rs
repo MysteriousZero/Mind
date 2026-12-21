@@ -113,10 +113,10 @@ pub(super) fn update_tx_state(flag: &AtomicBool, sql: &str) {
         }
         // MySQL implicitly commits the active transaction before DDL and maintenance statements.
         "CREATE" | "ALTER" | "DROP" | "TRUNCATE" | "RENAME" | "OPTIMIZE" | "ANALYZE" | "LOCK"
-        | "UNLOCK" => {
-            if flag.load(Ordering::SeqCst) {
-                flag.store(false, Ordering::SeqCst);
-            }
+        | "UNLOCK"
+            if flag.load(Ordering::SeqCst) =>
+        {
+            flag.store(false, Ordering::SeqCst);
         }
         _ => {}
     }
