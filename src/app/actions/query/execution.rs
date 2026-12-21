@@ -122,6 +122,7 @@ pub(super) fn install_execution_actions(
 
             resolve_single_params(
                 &win,
+                dialect,
                 &sql_to_run.clone(),
                 "Bind Query Parameters",
                 &param_cache,
@@ -317,7 +318,12 @@ pub(super) fn install_execution_actions(
             let editor_run = editor_for_action.clone();
             let schema_run = schema_panel.clone();
 
-            resolve_batch_params(&win, statements, &param_cache, move |bound_statements| {
+            resolve_batch_params(
+                &win,
+                dialect,
+                statements,
+                &param_cache,
+                move |bound_statements| {
                 if busy_run.get() {
                     return;
                 }
@@ -502,6 +508,7 @@ pub(super) fn install_execution_actions(
 
             resolve_single_params(
                 &win,
+                dialect,
                 &sql_to_explain.clone(),
                 "Bind Explain Parameters",
                 &param_cache,

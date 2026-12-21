@@ -4,8 +4,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::db::query::CellValue;
+use crate::services::sql::dialect::SqlDialect;
 use crate::services::sql::params::{
-    CachedParamValue, ParamKind, dense_param_values, extract_statement_parameters,
+    CachedParamValue, ParamKind, dense_param_values, extract_statement_parameters_for,
 };
 use crate::ui::dialogs::bind_params_dialog::{ParamPromptItem, prompt_bind_parameters};
 
@@ -17,12 +18,13 @@ pub fn new_param_cache() -> ParamCache {
 
 pub fn resolve_single_params(
     window: &ApplicationWindow,
+    dialect: SqlDialect,
     sql: &str,
     dialog_title: &str,
     cache: &ParamCache,
     on_ready: impl FnOnce(Vec<CellValue>) + 'static,
 ) {
-    let specs = extract_statement_parameters(sql);
+    let specs = extract_statement_parameters_for(dialect, sql);
     if specs.is_empty() {
         on_ready(Vec::new());
         return;
@@ -53,10 +55,10 @@ struct BatchPromptPlan {
     per_statement_keys: Vec<Vec<(usize, String)>>,
 }
 
-fn collect_batch_prompt_plan(stmt_sqls: &[String]) -> BatchPromptPlan {
+fn collect_batch_prompt_plan(dialect: SqlDialect, stmt_sqls: &[String]) -> BatchPromptPlan {
     let extracted: Vec<_> = stmt_sqls
         .iter()
-        .map(|sql| extract_statement_parameters(sql))
+        .map(|sql| extract_statement_parameters_for(dialect, sql))
         .collect();
 
     let multi_stmt_with_params = extracted.iter().filter(|specs| !specs.is_empty()).count() > 1;
@@ -121,11 +123,12 @@ fn materialize_batch_params(
 
 pub fn resolve_batch_params(
     window: &ApplicationWindow,
+    dialect: SqlDialect,
     stmt_sqls: Vec<String>,
     cache: &ParamCache,
     on_ready: impl FnOnce(Vec<(String, Vec<CellValue>)>) + 'static,
 ) {
-    let plan = collect_batch_prompt_plan(&stmt_sqls);
+    let plan = collect_batch_prompt_plan(dialect, &stmt_sqls);
     if plan.items.is_empty() {
         on_ready(stmt_sqls.into_iter().map(|sql| (sql, Vec::new())).collect());
         return;
@@ -154,7 +157,7 @@ mod tests {
             "SELECT * FROM t WHERE a = :id AND b = ?;".to_string(),
         ];
 
-        let plan = collect_batch_prompt_plan(&stmts);
+        let plan = collect_batch_prompt_plan(SqlDialect::Sqlite, &stmts);
         // :id (shared) + Stmt 1 ? + Stmt 2 ? = 3 prompt fields
         assert_eq!(plan.items.len(), 3);
         assert_eq!(plan.items[0].cache_key, ":id");

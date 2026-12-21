@@ -74,7 +74,9 @@ fn extract_cursor_target(
         let before_dot = stmt_before_cursor[..dot_pos].trim_end();
 
         if let Some(q_char) = before_dot.chars().next_back() {
-            if matches!(q_char, '"' | '`' | ']') && (dialect == SqlDialect::Sqlite || q_char == '"')
+            if q_char == '"'
+                || (q_char == '`' && matches!(dialect, SqlDialect::Sqlite | SqlDialect::MySql))
+                || (q_char == ']' && dialect == SqlDialect::Sqlite)
             {
                 let open_char = if q_char == ']' { '[' } else { q_char };
                 if let Some(open_idx) =
@@ -880,6 +882,27 @@ mod tests {
                 .items
                 .iter()
                 .any(|i| i.label == "INT4" && i.kind == CompletionKind::Keyword)
+        );
+    }
+
+    #[test]
+    fn mysql_completes_backtick_qualified_columns_and_functions() {
+        let schema = sample_schema();
+        let sql = "SELECT `users`. FROM users";
+        let cursor = "SELECT `users`.".len();
+        let res = suggest_completions(SqlDialect::MySql, sql, cursor, Some(&schema));
+        assert!(
+            res.items
+                .iter()
+                .any(|i| i.label == "email" && i.kind == CompletionKind::Column)
+        );
+
+        let fn_res = suggest_completions(SqlDialect::MySql, "SELECT ifn", 10, Some(&schema));
+        assert!(
+            fn_res
+                .items
+                .iter()
+                .any(|i| i.label == "IFNULL" && i.kind == CompletionKind::Function)
         );
     }
 }

@@ -225,6 +225,8 @@ fn scan_sql_statements(dialect: SqlDialect, sql: &str, cursor: Option<usize>) ->
 
     let mut cursor_blocked = false;
     let mut recorded_cursor = false;
+    let mut active_delim = String::from(";");
+    let mut at_stmt_start = true;
 
     let mut sqlite_tracker = sqlite::SqliteStatementTracker::default();
     let mut pg_tracker = postgres::PostgresStatementTracker::default();
@@ -254,6 +256,30 @@ fn scan_sql_statements(dialect: SqlDialect, sql: &str, cursor: Option<usize>) ->
     };
 
     while i < sql.len() {
+        if dialect == SqlDialect::MySql && at_stmt_start
+            && let Some((new_delim, next_pos)) = mysql::parse_delimiter_directive(sql, i)
+        {
+            active_delim = new_delim;
+            raw_start = next_pos;
+            i = next_pos;
+            tracker.reset();
+            continue;
+        }
+
+        if dialect == SqlDialect::MySql
+            && active_delim != ";"
+            && sql[i..].starts_with(&active_delim)
+        {
+            terminators.push(i);
+            let end_with_delim = i + active_delim.len();
+            push_span(&mut spans, raw_start, i, end_with_delim);
+            raw_start = end_with_delim;
+            i = end_with_delim;
+            at_stmt_start = true;
+            tracker.reset();
+            continue;
+        }
+
         let lexeme = next_lexeme(dialect, sql, i);
 
         if let Some(c) = clamped_cursor
@@ -271,13 +297,25 @@ fn scan_sql_statements(dialect: SqlDialect, sql: &str, cursor: Option<usize>) ->
 
         match lexeme.kind {
             RawLexemeKind::Word => {
+                at_stmt_start = false;
                 tracker.on_word(&sql[lexeme.start..lexeme.end]);
             }
-            RawLexemeKind::Semicolon if !tracker.in_body() => {
+            RawLexemeKind::Semicolon if active_delim == ";" && !tracker.in_body() => {
                 terminators.push(lexeme.start);
                 push_span(&mut spans, raw_start, lexeme.start, lexeme.end);
                 raw_start = lexeme.end;
+                at_stmt_start = true;
                 tracker.reset();
+            }
+            RawLexemeKind::QuotedIdent
+            | RawLexemeKind::StringLiteral
+            | RawLexemeKind::LParen
+            | RawLexemeKind::Dot
+            | RawLexemeKind::Comma
+            | RawLexemeKind::LBracket
+            | RawLexemeKind::TypeCast
+            | RawLexemeKind::Punct => {
+                at_stmt_start = false;
             }
             _ => {}
         }
@@ -441,7 +479,7 @@ pub fn tokenize_sql(dialect: SqlDialect, sql: &str) -> Vec<SqlToken> {
 mod tests {
     use super::{
         SqlDialect, SqlToken, active_statement_at_cursor, split_statements, statement_at_offset,
-        tokenize_sql,
+        strip_identifier_quotes, tokenize_sql,
     };
 
     #[test]
@@ -599,5 +637,52 @@ SELECT 2;";
         assert!(stmts[3].starts_with("CREATE FUNCTION add_one"));
         assert!(stmts[3].ends_with("END"));
         assert_eq!(stmts[4], "SELECT 2");
+    }
+
+    #[test]
+    fn mysql_handles_hash_comments_backticks_escapes_and_routine_bodies() {
+        let sql = "\
+# hash comment with ;
+SELECT `col``name`, 'it\\'s; fine' FROM `users`;
+CREATE PROCEDURE bump()
+BEGIN
+    IF 1 = 1 THEN
+        SET @x = 1;
+    END IF;
+    SELECT @x;
+END;
+SELECT 2;";
+        let stmts = split_statements(SqlDialect::MySql, sql);
+        assert_eq!(stmts.len(), 3);
+        assert!(stmts[0].contains("`col``name`"));
+        assert!(stmts[1].starts_with("CREATE PROCEDURE bump"));
+        assert!(stmts[1].ends_with("END"));
+        assert_eq!(stmts[2], "SELECT 2");
+
+        assert_eq!(
+            strip_identifier_quotes(SqlDialect::MySql, "`col``name`"),
+            "col`name"
+        );
+        assert_eq!(
+            strip_identifier_quotes(SqlDialect::MySql, "\"a``b\""),
+            "a``b"
+        );
+    }
+
+    #[test]
+    fn mysql_splits_scripts_with_delimiter_directives() {
+        let sql = "\
+DELIMITER //
+CREATE PROCEDURE p()
+BEGIN
+    SELECT 1;
+END//
+DELIMITER ;
+SELECT 2;";
+        let stmts = split_statements(SqlDialect::MySql, sql);
+        assert_eq!(stmts.len(), 2);
+        assert!(stmts[0].starts_with("CREATE PROCEDURE p()"));
+        assert!(stmts[0].ends_with("END"));
+        assert_eq!(stmts[1], "SELECT 2");
     }
 }
