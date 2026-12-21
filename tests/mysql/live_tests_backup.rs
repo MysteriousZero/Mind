@@ -1,16 +1,15 @@
-use super::helpers::{
-    SqlCleanupGuard, TempArtifactGuard, has_tool, start_mysql_test_target, unique_test_suffix,
+use super::helpers::start_mysql_test_target;
+use crate::common::test_helpers::{
+    SqlCleanupGuard, TempArtifactGuard, env_flag_enabled, has_tool, unique_test_suffix,
 };
-use crate::db::registry::DriverRegistry;
+use mind::db::registry::DriverRegistry;
 
 #[test]
 fn live_mysql_backup_restore_suite() {
     let Some(target) = start_mysql_test_target() else {
         return;
     };
-    let require_tools = std::env::var("MIND_TEST_REQUIRE_BACKUP_TOOLS")
-        .ok()
-        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    let require_tools = env_flag_enabled("MIND_TEST_REQUIRE_BACKUP_TOOLS");
     if !has_tool("mysqldump") || !has_tool("mysql") {
         if require_tools {
             panic!("mysqldump and mysql are required when MIND_TEST_REQUIRE_BACKUP_TOOLS=1");

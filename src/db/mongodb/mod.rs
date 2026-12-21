@@ -2,8 +2,6 @@ mod backend;
 mod backup;
 mod bson_conv;
 mod connection;
-#[cfg(test)]
-mod live_tests;
 mod ops;
 mod parser;
 mod parser_lex;

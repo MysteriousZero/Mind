@@ -1,8 +1,7 @@
 use super::helpers::{
-    TempArtifactGuard, check_mongo_backup_tools_with, parse_require_backup_tools_value,
-    unique_test_suffix, validate_external_mongo_database, validate_external_mongo_uri,
+    check_mongo_backup_tools_with, validate_external_mongo_database, validate_external_mongo_uri,
 };
-use std::collections::HashSet;
+use crate::common::test_helpers::parse_bool_flag;
 
 #[test]
 fn rejects_dangerous_external_mongodb_uris() {
@@ -29,39 +28,15 @@ fn rejects_dangerous_external_mongodb_uris() {
 }
 
 #[test]
-fn unique_suffixes_are_distinct() {
-    let mut seen = HashSet::new();
-    for _ in 0..16 {
-        let sfx = unique_test_suffix();
-        assert!(seen.insert(sfx.clone()), "duplicate suffix {sfx}");
-    }
-}
-
-#[test]
-fn temp_artifact_guard_cleans_up_on_panic() {
-    let path = std::env::temp_dir().join(format!("mind_mongo_guard_{}.tmp", unique_test_suffix()));
-    std::fs::write(&path, b"temp").expect("write temp file");
-    let res = std::panic::catch_unwind(|| {
-        let _guard = TempArtifactGuard(path.clone());
-        panic!("simulated test failure");
-    });
-    assert!(res.is_err());
-    assert!(
-        !path.exists(),
-        "TempArtifactGuard must remove file on panic"
-    );
-}
-
-#[test]
 fn backup_tools_requirement_parses_env_values() {
-    assert!(parse_require_backup_tools_value(Some("1")));
-    assert!(parse_require_backup_tools_value(Some("true")));
-    assert!(parse_require_backup_tools_value(Some("TRUE")));
-    assert!(parse_require_backup_tools_value(Some(" True ")));
-    assert!(!parse_require_backup_tools_value(None));
-    assert!(!parse_require_backup_tools_value(Some("")));
-    assert!(!parse_require_backup_tools_value(Some("0")));
-    assert!(!parse_require_backup_tools_value(Some("false")));
+    assert!(parse_bool_flag(Some("1")));
+    assert!(parse_bool_flag(Some("true")));
+    assert!(parse_bool_flag(Some("TRUE")));
+    assert!(parse_bool_flag(Some(" True ")));
+    assert!(!parse_bool_flag(None));
+    assert!(!parse_bool_flag(Some("")));
+    assert!(!parse_bool_flag(Some("0")));
+    assert!(!parse_bool_flag(Some("false")));
 }
 
 #[test]

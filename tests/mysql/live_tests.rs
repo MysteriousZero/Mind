@@ -2,16 +2,16 @@
 mod backup;
 #[path = "live_tests_helpers.rs"]
 mod helpers;
-#[cfg(test)]
 #[path = "live_tests_unit.rs"]
 mod unit_tests;
 
-use crate::db::backend::{
+use crate::common::test_helpers::{SqlCleanupGuard, unique_test_suffix};
+use helpers::start_mysql_test_target;
+use mind::db::backend::{
     CsvImportRequest, InspectionReportKind, IntegrityCheckMode, MaintenanceOperation,
 };
-use crate::db::query::{CellValue, RowLocator, TableQuery};
-use crate::db::registry::DriverRegistry;
-use helpers::{SqlCleanupGuard, start_mysql_test_target, unique_test_suffix};
+use mind::db::query::{CellValue, RowLocator, TableQuery};
+use mind::db::registry::DriverRegistry;
 
 #[test]
 fn live_mysql_end_to_end_suite() {

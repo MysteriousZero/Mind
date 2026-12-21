@@ -2,14 +2,14 @@
 mod helpers;
 #[path = "live_tests_rs.rs"]
 mod replica_set;
-#[cfg(test)]
 #[path = "live_tests_unit.rs"]
 mod unit_tests;
 
-use crate::db::backend::{CsvImportRequest, InspectionReportKind, MaintenanceOperation};
-use crate::db::query::{CellValue, RowLocator, TableQuery};
-use crate::db::registry::DriverRegistry;
-use helpers::{MongoCleanupGuard, start_mongo_test_target, unique_test_suffix};
+use crate::common::test_helpers::unique_test_suffix;
+use helpers::{MongoCleanupGuard, start_mongo_test_target};
+use mind::db::backend::{CsvImportRequest, InspectionReportKind, MaintenanceOperation};
+use mind::db::query::{CellValue, RowLocator, TableQuery};
+use mind::db::registry::DriverRegistry;
 use replica_set::verify_mongo_backup_restore;
 
 #[test]

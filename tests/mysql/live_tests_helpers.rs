@@ -1,46 +1,8 @@
-use crate::db::backend::ConnectionConfig;
-use crate::db::registry::DriverRegistry;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use crate::common::test_helpers::{env_flag_enabled, pct_decode};
+use mind::db::backend::ConnectionConfig;
 use testcontainers_modules::mysql::Mysql;
 use testcontainers_modules::testcontainers::runners::SyncRunner;
 use testcontainers_modules::testcontainers::{Container, ImageExt};
-
-static UNIQUE_SEQ: AtomicU64 = AtomicU64::new(1);
-
-pub(super) fn unique_test_suffix() -> String {
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let seq = UNIQUE_SEQ.fetch_add(1, Ordering::Relaxed);
-    format!("{:x}_{:x}_{:x}", std::process::id(), ts & 0xffff_ffff, seq)
-}
-
-pub(super) struct SqlCleanupGuard {
-    pub(super) config: ConnectionConfig,
-    pub(super) stmts: Vec<String>,
-}
-
-impl Drop for SqlCleanupGuard {
-    fn drop(&mut self) {
-        if let Ok(backend) = DriverRegistry::with_builtin_drivers().connect(&self.config) {
-            for stmt in &self.stmts {
-                let _ = backend.execute_with_params(stmt, &[]);
-            }
-        }
-    }
-}
-
-pub(super) struct TempArtifactGuard(pub(super) PathBuf);
-
-impl Drop for TempArtifactGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 pub(super) enum MySqlTestTarget {
     External(ConnectionConfig),
@@ -85,29 +47,6 @@ pub(super) fn validate_external_mysql_database(
         ));
     }
     Ok(())
-}
-
-fn pct_decode(input: &str) -> Result<String, String> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if i + 2 >= bytes.len() {
-                return Err("incomplete percent-encoding in URL".into());
-            }
-            let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
-                .map_err(|_| "invalid percent-encoding in URL".to_string())?;
-            let val = u8::from_str_radix(hex, 16)
-                .map_err(|_| format!("invalid percent-encoding '%{hex}' in URL"))?;
-            out.push(val);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).map_err(|_| "URL component is not valid UTF-8".into())
 }
 
 pub(super) fn parse_mysql_url(raw: &str, allow_external: bool) -> Result<ConnectionConfig, String> {
@@ -166,19 +105,14 @@ pub(super) fn start_mysql_test_target() -> Option<MySqlTestTarget> {
     if let Ok(raw) = std::env::var("MIND_TEST_MYSQL_URL") {
         let trimmed = raw.trim();
         if !trimmed.is_empty() {
-            let allow_external = std::env::var("MIND_TEST_ALLOW_EXTERNAL_DB")
-                .ok()
-                .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+            let allow_external = env_flag_enabled("MIND_TEST_ALLOW_EXTERNAL_DB");
             let cfg =
                 parse_mysql_url(trimmed, allow_external).expect("invalid MIND_TEST_MYSQL_URL");
             return Some(MySqlTestTarget::External(cfg));
         }
     }
 
-    let use_containers = std::env::var("MIND_TEST_CONTAINERS")
-        .ok()
-        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-    if !use_containers {
+    if !env_flag_enabled("MIND_TEST_CONTAINERS") {
         return None;
     }
 
@@ -205,11 +139,4 @@ pub(super) fn start_mysql_test_target() -> Option<MySqlTestTarget> {
         _container: Box::new(container),
         config,
     })
-}
-
-pub(super) fn has_tool(tool: &str) -> bool {
-    Command::new(tool)
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
 }
