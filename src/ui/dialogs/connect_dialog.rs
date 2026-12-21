@@ -6,7 +6,9 @@ use crate::ui::dialogs::mongo_dialog::MongoForm;
 use crate::ui::dialogs::mysql_dialog::MysqlForm;
 use crate::ui::dialogs::postgres_dialog::{PostgresDialogResult, PostgresForm};
 use gtk::prelude::*;
-use gtk::{ApplicationWindow, Box as GtkBox, Button, Label, Orientation, Window};
+use gtk::{
+    ApplicationWindow, Box as GtkBox, Button, FlowBox, Label, Orientation, SelectionMode, Window,
+};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -36,9 +38,15 @@ pub fn show_connect_dialog(
     outer.set_margin_top(16);
     outer.set_margin_bottom(16);
 
-    // DBMS tabs bar with Devicon SVG icons.
-    let tab_bar = GtkBox::new(Orientation::Horizontal, 4);
-    tab_bar.set_homogeneous(true);
+    // DBMS tabs grid with Devicon/brand SVG icons.
+    let tab_bar = FlowBox::builder()
+        .homogeneous(true)
+        .selection_mode(SelectionMode::None)
+        .min_children_per_line(6)
+        .max_children_per_line(6)
+        .row_spacing(4)
+        .column_spacing(4)
+        .build();
     tab_bar.add_css_class("dbms-tab-bar");
 
     let sqlite_tab = build_active_tab("sqlite", "SQLite");
@@ -50,12 +58,12 @@ pub fn show_connect_dialog(
     mongo_tab.set_group(Some(&sqlite_tab));
     sqlite_tab.set_active(true);
 
-    tab_bar.append(&sqlite_tab);
-    tab_bar.append(&pg_tab);
-    tab_bar.append(&mysql_tab);
-    tab_bar.append(&mongo_tab);
+    tab_bar.insert(&sqlite_tab, -1);
+    tab_bar.insert(&pg_tab, -1);
+    tab_bar.insert(&mysql_tab, -1);
+    tab_bar.insert(&mongo_tab, -1);
     for spec in COMING_SOON_DBMS {
-        tab_bar.append(&build_muted_tab(spec));
+        tab_bar.insert(&build_muted_tab(spec), -1);
     }
     outer.append(&tab_bar);
 
