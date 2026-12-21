@@ -186,9 +186,9 @@ pub(super) fn start_postgres_test_target() -> Option<PostgresTestTarget> {
     }
 
     let container = Postgres::default()
-        .with_tag("16-alpine")
+        .with_tag("18-alpine")
         .start()
-        .expect("start PostgreSQL 16 testcontainer (ensure Docker or Podman socket is running)");
+        .expect("start PostgreSQL 18 testcontainer (ensure Docker or Podman socket is running)");
     let host = container
         .get_host()
         .expect("get PostgreSQL container host")
