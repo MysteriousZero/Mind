@@ -8,6 +8,7 @@ pub mod mongo_dialog;
 pub mod mongo_manage_dialog;
 pub mod mysql_dialog;
 pub mod open_dialog;
+mod open_dialog_format;
 pub mod postgres_dialog;
 pub mod profile_dialog;
 pub mod save_query_dialog;
